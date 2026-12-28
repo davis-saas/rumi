@@ -1,6 +1,6 @@
 # Rumi
 
-Rummy with your friends, in the browser. 2 to 6 players, one table, a code of four letters. No app, no account, no ads.
+Rummy with your friends, in the browser. 2 to 6 players, one table, a code of four letters. Or play alone against bots. No app, no account, no ads.
 
 **Play: https://davis-saas.github.io/rumi/**
 
@@ -16,6 +16,11 @@ table, it closes for everyone.
 
 Only give the code to people you want at the table: whoever has it can sit down.
 
+## Play alone
+
+Type your name and press "Play with bots". Choose 1 to 5 bots, easy or hard, then deal. The game runs on your device alone and also goes on without
+internet once the page is open. Close the page to take a break: the game waits until you are back.
+
 ## A friend can't get in?
 
 - Is Rumi open, and on the screen, on the phone that started the table?
@@ -25,6 +30,7 @@ Only give the code to people you want at the table: whoever has it can sit down.
 
 ## What leaves your device
 
+- In a game with bots: nothing.
 - Names and moves go straight from friend to friend, encrypted. There is no game server.
 - To find each other, the devices ask public meeting points on the internet. Those see your internet address and that somebody looks for a table, not
   your name and not the game.

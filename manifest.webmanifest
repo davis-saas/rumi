@@ -1,7 +1,7 @@
 {
   "name": "Rumi",
   "short_name": "Rumi",
-  "description": "Rummy with your friends. One code, one table.",
+  "description": "Rummy with your friends, or alone against bots. One code, one table.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

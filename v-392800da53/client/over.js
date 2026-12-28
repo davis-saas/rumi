@@ -1,0 +1,192 @@
+// A game has ended: who won it, how the match stands, and the next deal.
+
+import { html, useState } from '../vendor/preact.js';
+import { Button, Cup, Icon, Tile, useClock, useMedia, useSettled, useTitle } from './parts.js';
+import { awayWords, count, gameWords, list, nextGameWords, pileRanOutWords, players, signed } from './words.js';
+
+const STRAY = [['r9-0', 'a'], ['k4-0', 'b'], ['b12-0', 'c'], ['o5-0', 'd']]; // tiles lying about, for looks
+
+/** Sat down for the next game, so not part of the scores yet. */
+const isNew = ({ player, played }) => !played && player.wins === 0 && player.score === 0;
+
+/** Everyone at the table and everyone who played, best first: most games won, then most points. New friends come last. */
+function scoreRows(state) {
+  const { result } = state;
+  // What people who left had won is only kept for the end of the match.
+  const known = result.standings ?? result.order.map((id) => ({ id, name: result.names[id], cup: result.cups[id], wins: null, score: null }));
+  const gone = known.filter(({ id }) => !players.get(state, id));
+  const row = (player, left) => ({ id: player.id, player, played: result.order.includes(player.id), left });
+  const level = ({ player: { wins, score } }) => (wins === null ? [-1, 0] : [wins, score]);
+  return [...state.players.map((player) => row(player, false)), ...gone.map((player) => row(player, true))].sort((a, b) => {
+    if (isNew(a) !== isNew(b)) return isNew(a) ? 1 : -1;
+    const [aWins, aScore] = level(a);
+    const [bWins, bScore] = level(b);
+    return bWins - aWins || bScore - aScore;
+  });
+}
+
+function rowNote(row) {
+  if (row.left) return 'Left';
+  if (!row.player.connected) return 'Away';
+  if (row.played) return null;
+  return isNew(row) ? 'Joins now, starts at 0' : 'Sat this game out';
+}
+
+/** On a phone a name and the tiles after it share about 130 px. If they need more, the tiles need a line of their own. */
+const fitsBeside = (name, tiles) => Math.max(52, name.length * 9) + tiles * 26 <= 132;
+
+/** Where the page isn't `roomy`, the row stays one low line: tiles that need a second one wait for a tap on "9 tiles". */
+function Row({ row, state, roomy, openSheet }) {
+  const { id, player, played, left } = row;
+  const [open, setOpen] = useState(false);
+  const rack = state.result.racks[id] ?? [];
+  const name = id === state.you ? 'You' : player.name;
+  const long = rack.length > 0 && !fitsBeside(name, rack.length);
+  const folds = long && !roomy;
+  const note = rowNote(row);
+  const best = state.match.over && state.match.winnerIds.includes(id);
+  const away = !left && !player.connected;
+  const opens = away || player.canFree; // online the host can free any seat between two games
+  const who = html`<strong dir="auto">${name}</strong>${note && html`<small>${note}</small>`}`;
+  const classes = ['score', long && 'long', folds && 'folds', !played && 'sat-out', best && 'best', id === state.you && 'mine'];
+  return html`
+    <li class=${classes.filter(Boolean).join(' ')}>
+      <${Cup} player=${player} class=${left || away ? 'away' : ''} />
+      ${opens
+        ? html`<button type="button" class="who" onClick=${() => openSheet({ name: 'away', id })}>${who}</button>`
+        : html`<span class="who">${who}</span>`}
+      ${folds && html`<button type="button" class="unfold" aria-expanded=${open ? 'true' : 'false'} onClick=${() => setOpen(!open)}><span>${count(rack.length, 'tile')}</span></button>`}
+      ${played && html`
+        ${(!folds || open) && html`<span class="left-over">${rack.length ? rack.map((tile) => html`<${Tile} id=${tile} />`) : html`<small>No tiles</small>`}</span>`}
+        <span class="delta"><span class="offscreen">This game </span>${signed(state.result.deltas[id] ?? 0)}</span>`}
+      <span class="points-now">${player.score !== null && html`<span class="offscreen">Total points </span>${signed(player.score)}`}</span>
+      <span class="wins">${player.wins !== null && html`<span class="offscreen">Games won </span>${player.wins}`}</span>
+    </li>`;
+}
+
+/** Who won this game and how. */
+function gameEnd({ result, match, you }) {
+  const mine = result.winnerId === you;
+  const name = mine ? 'You' : result.names[result.winnerId];
+  if (result.reason === 'out') {
+    return { title: `${name} ${mine ? 'call' : 'calls'} “Rumi!”`, line: `${name} ${mine ? 'win' : 'wins'} game ${match.game} of ${match.games}.` };
+  }
+  return { title: `${name} ${mine ? 'win' : 'wins'} game ${match.game}`, line: `${pileRanOutWords(result, you)}${result.deltas[result.winnerId] > 0 ? ' Only the difference counts.' : ''}` };
+}
+
+/** After the last game: who won the match and why. */
+function matchEnd(state) {
+  const { match, result } = state;
+  const winners = result.standings.filter(({ id }) => match.winnerIds.includes(id));
+  const [first] = winners;
+  const games = `${first.wins} of ${count(match.games, 'game')}`;
+
+  if (winners.length > 1) {
+    const mine = winners.some((p) => p.id === state.you);
+    const names = [...(mine ? ['You'] : []), ...winners.filter((p) => p.id !== state.you).map((p) => p.name)];
+    return { winners, title: `${list(names)} share the win`, line: `${mine ? 'You' : 'They'} each won ${games}, with equal points.` };
+  }
+  const mine = first.id === state.you;
+  const tied = result.standings.some((p) => p !== first && p.wins === first.wins);
+  const out = result.reason === 'out';
+  const alsoLast = out && result.winnerId === first.id;
+  const last = out
+    ? ` ${result.winnerId === state.you ? 'You' : result.names[result.winnerId]} called “Rumi!” in the last one.`
+    : ` ${pileRanOutWords(result, state.you, ' in the last one')}`;
+  return {
+    winners,
+    title: mine ? 'You win the match' : `${first.name} wins the match`,
+    line: `${mine ? 'You' : first.name} ${alsoLast ? 'called “Rumi!” and ' : ''}won ${games}${tied ? ', with the most points' : ''}.${alsoLast ? '' : last}`,
+  };
+}
+
+/** What everyone is waiting for before the next deal. */
+function Waiting({ view }) {
+  const { state } = view;
+  const { match, result, autoDealAt } = state;
+  const clock = useClock({ endsAt: autoDealAt, seconds: 60 }, view);
+  const me = players.me(state);
+  const here = players.here(state);
+  const next = nextGameWords(match);
+  const say = (status, more) => html`<p class="why" role="status">${status}</p>${more && html`<p class="why">${more}</p>`}`;
+
+  if (state.players.length === 1) return say(`Everyone else has left. Friends can join with the code ${state.code}.`);
+  if (here.length < 2) return say('Waiting for a friend to come back.');
+  if (clock) {
+    const missing = state.players.filter((p) => !p.connected && !p.ready);
+    const awaited = missing.filter((p) => result.order.includes(p.id)); // whoever sat this game out isn't waited for
+    return say(`Waiting for ${list(awaited.map((p) => p.name))} to come back.`, `In ${clock.text} ${next} starts without ${list(missing.map((p) => p.name))}.`);
+  }
+  const waiting = here.filter((p) => !p.ready && p !== me);
+  const ready = `${match.over ? 'Want to play again' : `Ready for ${next}`}: ${here.filter((p) => p.ready).length} of ${here.length}`;
+  return say(me.ready && waiting.length ? `Waiting for ${list(waiting.map((p) => p.name))}` : ready, awayWords(state));
+}
+
+/** The way to the next game: everyone says when they are ready, or somebody starts it. */
+function NextWithFriends({ game, openSheet }) {
+  const { state, line } = game.view;
+  const { match } = state;
+  const { ready } = players.me(state);
+  const settled = useSettled(ready, 500);
+  const up = line === 'up';
+
+  /** The second tap of a double tap would take the first one back. */
+  function pressReady() {
+    if (!ready || settled) game.ready(!ready);
+  }
+
+  return html`
+    <div class="stack bottom">
+      <${Waiting} view=${game.view} />
+      <${Button} kind=${ready ? 'soft' : 'gold'} class="tall" icon=${ready ? 'check' : undefined} disabled=${!up}
+        aria-pressed=${ready ? 'true' : 'false'} onClick=${pressReady}>${match.over ? 'Play again' : 'I’m ready'}<//>
+      <div class="pair">
+        <${Button} disabled=${players.here(state).length < 2 || !up}
+          onClick=${match.over ? () => openSheet({ name: 'again' }) : game.start}>Start now<//>
+        <${Button} onClick=${() => openSheet({ name: 'leave' })}>Leave<//>
+      </div>
+    </div>`;
+}
+
+/** Bots are always ready. The menu has their number and how well they play. */
+const NextWithBots = ({ game, openSheet }) => html`
+  <div class="stack bottom">
+    <${Button} kind="gold" class="tall" disabled=${game.view.line !== 'up'} onClick=${game.start}>
+      ${game.view.state.match.over ? 'Play again' : `Play ${nextGameWords(game.view.state.match)}`}<//>
+    <div class="pair">
+      <${Button} onClick=${() => openSheet({ name: 'menu' })}>Settings<//>
+      <${Button} onClick=${() => openSheet({ name: 'leave' })}>Leave<//>
+    </div>
+  </div>`;
+
+export function Over({ game, openSheet }) {
+  const { state, level } = game.view;
+  const { result, match } = state;
+  const title = useTitle();
+  const rows = scoreRows(state);
+  const large = useMedia('(min-width: 700px) and (min-height: 600px)');
+  const tall = useMedia('(min-height: 850px)');
+  const settled = useSettled('over', 1000); // a tap meant for the game may still be on its way
+  const end = match.over
+    ? matchEnd(state)
+    : { ...gameEnd(state), winners: [players.get(state, result.winnerId) ?? { name: result.names[result.winnerId], cup: result.cups[result.winnerId] }] };
+
+  return html`
+    <main class="page split over">
+      <div class="hero">
+        ${STRAY.map(([id, spot]) => html`<${Tile} id=${id} class="stray ${spot}" aria-hidden="true" />`)}
+        <button type="button" class="round" aria-label="Menu" inert=${!settled} onClick=${() => openSheet({ name: 'menu' })}><${Icon} name="menu" /></button>
+        <div class="winners">${end.winners.map((p) => html`<${Cup} player=${p} class="winner" />`)}</div>
+        <h1 ref=${title} tabindex="-1">${end.title}</h1>
+        <p>${end.line}</p>
+      </div>
+      <div class="side" inert=${!settled}>
+        <div class="score-head"><span>${match.over ? `After all ${match.games} games` : gameWords(match)}</span>
+          <span aria-hidden="true">This game</span><span aria-hidden="true">Total points</span><span aria-hidden="true">Games won</span></div>
+        <ul class="scores">
+          ${rows.map((row) => html`<${Row} key=${row.id} row=${row} state=${state} roomy=${large && (tall || rows.length < 5)} openSheet=${openSheet} />`)}
+        </ul>
+        <${level ? NextWithBots : NextWithFriends} game=${game} openSheet=${openSheet} />
+      </div>
+    </main>`;
+}
