@@ -1,7 +1,8 @@
 // A game has ended: who won it, how the match stands, and the next deal.
 
-import { html, useState } from '../vendor/preact.js';
-import { Button, Cup, Icon, Tile, useClock, useMedia, useSettled, useTitle } from './parts.js';
+import { html, useLayoutEffect, useRef, useState } from '../vendor/preact.js';
+import { sortByColor } from '../shared/rules.js';
+import { Button, Cup, Icon, Tile, useClock, useMedia, useSettled, useSize, useTitle } from './parts.js';
 import { awayWords, count, gameWords, list, nextGameWords, pileRanOutWords, players, signed } from './words.js';
 
 const STRAY = [['r9-0', 'a'], ['k4-0', 'b'], ['b12-0', 'c'], ['o5-0', 'd']]; // tiles lying about, for looks
@@ -32,16 +33,27 @@ function rowNote(row) {
   return isNew(row) ? 'Joins now, starts at 0' : 'Sat this game out';
 }
 
-/** On a phone a name and the tiles after it share about 130 px. If they need more, the tiles need a line of their own. */
-const fitsBeside = (name, tiles) => Math.max(52, name.length * 9) + tiles * 26 <= 132;
+const BESIDE = 132; // px that a name and the tiles after it share at most. If they need more, the tiles need a line of their own
+const fitsBeside = (name, tiles, room) => Math.max(52, name.length * 9) + tiles * 26 <= (tiles > 2 ? room : BESIDE); // "2 tiles" is as wide as they are
+
+/** The px they have on this page. On some phones, and on most of them held sideways, that is a little less. */
+function useRoom(scores) {
+  const size = useSize(scores);
+  const [room, setRoom] = useState(BESIDE);
+  useLayoutEffect(() => {
+    const columns = getComputedStyle(scores.current.firstElementChild).gridTemplateColumns.split(' ');
+    setRoom(Math.min(BESIDE, parseFloat(columns[1]) + parseFloat(columns[2])));
+  }, [size]);
+  return room;
+}
 
 /** Where the page isn't `roomy`, the row stays one low line: tiles that need a second one wait for a tap on "9 tiles". */
-function Row({ row, state, roomy, openSheet }) {
+function Row({ row, state, room, roomy, openSheet }) {
   const { id, player, played, left } = row;
   const [open, setOpen] = useState(false);
-  const rack = state.result.racks[id] ?? [];
+  const rack = sortByColor(state.result.racks[id] ?? []);
   const name = id === state.you ? 'You' : player.name;
-  const long = rack.length > 0 && !fitsBeside(name, rack.length);
+  const long = rack.length > 0 && !fitsBeside(name, rack.length, room);
   const folds = long && !roomy;
   const note = rowNote(row);
   const best = state.match.over && state.match.winnerIds.includes(id);
@@ -122,30 +134,61 @@ function Waiting({ view }) {
   return say(me.ready && waiting.length ? `Waiting for ${list(waiting.map((p) => p.name))}` : ready, awayWords(state));
 }
 
-export function Over({ game, openSheet }) {
+/** The way to the next game: everyone says when they are ready, or somebody starts it. */
+function NextWithFriends({ game, openSheet }) {
   const { state, line } = game.view;
-  const { result, match } = state;
-  const me = players.me(state);
-  const title = useTitle();
-  const rows = scoreRows(state);
-  const large = useMedia('(min-width: 700px) and (min-height: 600px)');
-  const tall = useMedia('(min-height: 850px)');
-  const settled = useSettled('over', 1000); // a tap meant for the game may still be on its way
-  const readySettled = useSettled(me.ready, 500);
-  const end = match.over
-    ? matchEnd(state)
-    : { ...gameEnd(state), winners: [players.get(state, result.winnerId) ?? { name: result.names[result.winnerId], cup: result.cups[result.winnerId] }] };
+  const { match } = state;
+  const { ready } = players.me(state);
+  const settled = useSettled(ready, 500);
   const up = line === 'up';
 
   /** The second tap of a double tap would take the first one back. */
   function pressReady() {
-    if (!me.ready || readySettled) game.ready(!me.ready);
+    if (!ready || settled) game.ready(!ready);
   }
+
+  return html`
+    <div class="stack bottom">
+      <${Waiting} view=${game.view} />
+      <${Button} kind=${ready ? 'soft' : 'gold'} class="tall" icon=${ready ? 'check' : undefined} disabled=${!up}
+        aria-pressed=${ready ? 'true' : 'false'} onClick=${pressReady}>${match.over ? 'Play again' : 'I’m ready'}<//>
+      <div class="pair">
+        <${Button} disabled=${players.here(state).length < 2 || !up}
+          onClick=${match.over ? () => openSheet({ name: 'again' }) : game.start}>Start now<//>
+        <${Button} onClick=${() => openSheet({ name: 'leave' })}>Leave<//>
+      </div>
+    </div>`;
+}
+
+/** Bots are always ready. The menu has their number and how well they play. */
+const NextWithBots = ({ game, openSheet }) => html`
+  <div class="stack bottom">
+    <${Button} kind="gold" class="tall" disabled=${game.view.line !== 'up'} onClick=${game.start}>
+      ${game.view.state.match.over ? 'Play again' : `Play ${nextGameWords(game.view.state.match)}`}<//>
+    <div class="pair">
+      <${Button} onClick=${() => openSheet({ name: 'menu' })}>Settings<//>
+      <${Button} onClick=${() => openSheet({ name: 'leave' })}>Leave<//>
+    </div>
+  </div>`;
+
+export function Over({ game, openSheet }) {
+  const { state, level } = game.view;
+  const { result, match } = state;
+  const title = useTitle();
+  const scores = useRef(null);
+  const room = useRoom(scores);
+  const rows = scoreRows(state);
+  const large = useMedia('(min-width: 700px) and (min-height: 600px)');
+  const tall = useMedia('(min-height: 850px)');
+  const settled = useSettled('over', 1000); // a tap meant for the game may still be on its way
+  const end = match.over
+    ? matchEnd(state)
+    : { ...gameEnd(state), winners: [players.get(state, result.winnerId) ?? { name: result.names[result.winnerId], cup: result.cups[result.winnerId] }] };
 
   return html`
     <main class="page split over">
       <div class="hero">
-        ${STRAY.map(([id, spot]) => html`<${Tile} id=${id} class="stray ${spot}" aria-hidden="true" />`)}
+        ${end.winners.length === 1 && STRAY.map(([id, spot]) => html`<${Tile} id=${id} class="stray ${spot}" aria-hidden="true" />`)}
         <button type="button" class="round" aria-label="Menu" inert=${!settled} onClick=${() => openSheet({ name: 'menu' })}><${Icon} name="menu" /></button>
         <div class="winners">${end.winners.map((p) => html`<${Cup} player=${p} class="winner" />`)}</div>
         <h1 ref=${title} tabindex="-1">${end.title}</h1>
@@ -154,19 +197,10 @@ export function Over({ game, openSheet }) {
       <div class="side" inert=${!settled}>
         <div class="score-head"><span>${match.over ? `After all ${match.games} games` : gameWords(match)}</span>
           <span aria-hidden="true">This game</span><span aria-hidden="true">Total points</span><span aria-hidden="true">Games won</span></div>
-        <ul class="scores">
-          ${rows.map((row) => html`<${Row} key=${row.id} row=${row} state=${state} roomy=${large && (tall || rows.length < 5)} openSheet=${openSheet} />`)}
+        <ul class="scores" ref=${scores}>
+          ${rows.map((row) => html`<${Row} key=${row.id} row=${row} state=${state} room=${room} roomy=${large && (tall || rows.length < 5)} openSheet=${openSheet} />`)}
         </ul>
-        <div class="stack bottom">
-          <${Waiting} view=${game.view} />
-          <${Button} kind=${me.ready ? 'soft' : 'gold'} class="tall" icon=${me.ready ? 'check' : undefined} disabled=${!up}
-            aria-pressed=${me.ready ? 'true' : 'false'} onClick=${pressReady}>${match.over ? 'Play again' : 'I’m ready'}<//>
-          <div class="pair">
-            <${Button} disabled=${players.here(state).length < 2 || !up}
-              onClick=${match.over ? () => openSheet({ name: 'again' }) : game.start}>Start now<//>
-            <${Button} onClick=${() => openSheet({ name: 'leave' })}>Leave<//>
-          </div>
-        </div>
+        <${level ? NextWithBots : NextWithFriends} game=${game} openSheet=${openSheet} />
       </div>
     </main>`;
 }

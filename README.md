@@ -33,7 +33,8 @@ internet once the page is open. Close the page to take a break: the game waits u
 - In a game with bots: nothing.
 - Names and moves go straight from friend to friend, encrypted. There is no game server.
 - To find each other, the devices ask public meeting points on the internet. Those see your internet address and that somebody looks for a table, not
-  your name and not the game.
+  your name and not the game. Whoever runs one, or reads along there, could work out the four letters, and then see those
+  addresses and sit down like anybody who has the code.
 - The devices of connected friends know each other's internet address, as in a video call.
 - The page comes from GitHub and its fonts come from Google, so both see that your browser asked for them.
 - Your name and the table you sit at stay in your own browser.

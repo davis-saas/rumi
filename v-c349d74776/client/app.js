@@ -19,7 +19,7 @@ export function App({ game }) {
   useLayoutEffect(() => game.subscribe(() => redraw((n) => n + 1)), []); // before anything can arrive
   const [sheet, openSheet] = useState(null);
 
-  const { place, state, turn, searching, hosting, outdated } = game.view;
+  const { place, state, turn, searching, hosting, outdated, level } = game.view;
   const playing = place === 'seated' && state.phase === 'playing';
   const cloth = (place === 'seated' && state.settings.cloth) || 'green';
 
@@ -31,8 +31,8 @@ export function App({ game }) {
   useEffect(() => {
     if (place !== 'seated') document.title = 'Rumi';
     else if (state.phase === 'roundOver') document.title = 'Game over';
-    else document.title = turn ? 'Your turn' : `Rumi, table ${state.code}`;
-  }, [place, Boolean(turn), state?.phase, state?.code]);
+    else document.title = turn ? 'Your turn' : level ? 'Rumi' : `Rumi, table ${state.code}`;
+  }, [place, Boolean(turn), state?.phase, state?.code, level]);
 
   useEffect(() => stayAwake(place === 'seated'), [place]);
   useLayoutEffect(() => {
@@ -155,25 +155,31 @@ function Searching({ game }) {
 }
 
 const Returning = ({ game }) => html`
-  <${Notice} title="Back to table ${game.view.code}"
+  <${Notice} title=${game.view.level ? 'Back to your game' : `Back to table ${game.view.code}`}
     actions=${html`<${Button} onClick=${game.goHome}>Go to the start<//>`}>
     ${returningWords(game.view)}
   <//>`;
 
-const Leaving = ({ game }) => html`
-  <${Notice} title="Leaving table ${game.view.code}"
-    actions=${html`<${Button} onClick=${() => game.resume(game.view.code)}>Stay at the table<//>`}>
-    ${leavingWords(game.view)}
-  <//>`;
+function Leaving({ game }) {
+  const { code, level, line, waitingForHost } = game.view;
+  const unheard = waitingForHost || line !== 'up'; // nobody is there to take the seat back, and maybe nobody ever will be
+  return html`
+    <${Notice} title=${level ? 'Leaving the game' : `Leaving table ${code}`}
+      actions=${html`
+        <${Button} onClick=${() => game.resume(code)}>Stay ${level ? 'in the game' : 'at the table'}<//>
+        ${unheard && html`<${Button} onClick=${game.goHome}>Go to the start<//>`}`}>
+      ${leavingWords(game.view)}
+    <//>`;
+}
 
 const Closed = ({ game }) => html`
-  <${Notice} title="Table ${game.view.code} is closed"
-    actions=${html`<${Button} kind="gold" onClick=${() => location.assign(startAddress())}>Start or join another<//>`}>
+  <${Notice} title=${game.view.level ? 'Your game is gone' : `Table ${game.view.code} is closed`}
+    actions=${html`<${Button} kind="gold" onClick=${() => location.assign(startAddress())}>${game.view.level ? 'Go to the start' : 'Start or join another'}<//>`}>
     ${closedWords(game.view)}
   <//>`;
 
 const Replaced = ({ game }) => html`
   <${Notice} title="Open in another tab"
     actions=${html`<${Button} kind="gold" onClick=${() => game.resume(game.view.code)}>Play here instead<//>`}>
-    You opened table ${game.view.code} somewhere else, so this one is paused.
+    You opened ${game.view.level ? 'your game' : `table ${game.view.code}`} somewhere else, so this one is paused.
   <//>`;

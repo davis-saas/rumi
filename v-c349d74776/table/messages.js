@@ -3,6 +3,7 @@
 import { CLOTHS, ROUNDS, TURN_SECONDS } from '../shared/table.js';
 
 const SET_ID = /^[A-Za-z0-9_-]{1,16}$/;
+const JOIN_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const isText = (value) => typeof value === 'string';
 
 /** Returns a clean copy of a table, without empty sets, or null if it is malformed. */
@@ -39,7 +40,7 @@ const nothing = () => ({});
 // A Map, so that types such as "constructor" find nothing.
 const READERS = new Map(Object.entries({
   create: ({ name }) => (isText(name) ? { name } : null),
-  join: ({ code, name }) => (isText(code) && isText(name) ? { code, name } : null),
+  join: ({ code, name, id }) => (isText(code) && isText(name) && (id === undefined || (isText(id) && JOIN_ID.test(id))) ? { code, name, id } : null),
   resume: ({ code, token }) => (isText(code) && isText(token) ? { code, token } : null),
   settings: readSettings,
   start: nothing,

@@ -35,6 +35,7 @@ export const players = {
   me: (state) => state.players.find((p) => p.id === state.you),
   get: (state, id) => state.players.find((p) => p.id === id),
   here: (state) => state.players.filter((p) => p.connected),
+  bots: (state) => state.players.filter((p) => p.bot),
 };
 
 /** Under a friend's name during a game. */
@@ -107,8 +108,10 @@ export function deckWords(playerCount) {
 }
 
 const TURN_NAMES = { 30: ['30 s', '30 seconds'], 60: ['60 s', '60 seconds'], 120: ['2 min', '2 minutes'], 0: ['None', 'No time limit'] };
-export const TURN_CHOICES = TURN_SECONDS.map((seconds) => ({ seconds, short: TURN_NAMES[seconds][0], long: TURN_NAMES[seconds][1] }));
+export const TURN_CHOICES = TURN_SECONDS.map((seconds) => ({ value: seconds, short: TURN_NAMES[seconds][0], long: TURN_NAMES[seconds][1] }));
 export const turnWords = (seconds) => TURN_NAMES[seconds][1];
+
+export const LEVELS = { easy: 'Easy', hard: 'Hard' }; // how well bots play
 
 /** "Game 2 of 4" */
 export const gameWords = ({ game, games }) => `Game ${game} of ${games}`;
@@ -143,18 +146,27 @@ export function errorText(code, tableCode) {
   return ERRORS[code] ?? 'That didn’t work. Try again.';
 }
 
+// Nobody can find anybody at the moment. That can be this network, or all the places where friends find each other.
+const UNREACHABLE = 'Can’t look for the table right now. Try another network.';
 const oldHostWords = (hostName) => `${hostName ?? 'Your friend'}’s page is out of date. Ask them to load it again.`;
+
+/** To the host. Friends who are at the table already don't need to find it, so it only matters while somebody may still come. */
+const nobodyFindsUs = ({ hosting, unreachable, state }) => hosting && unreachable
+  && (state.phase === 'lobby' || state.players.some((p) => !p.connected));
 
 /**
  * What is wrong with the line to the table, or null. Takes `game.view`. `long`: it has been so for a minute, and then
  * it is probably not the player's own connection.
  */
 export function lineWords(view, long = false) {
-  const { line, hosting, hostName, waitingForHost, offline, outdated } = view;
+  const { line, hosting, hostName, waitingForHost, hostLongGone, offline, outdated, unreachable } = view;
   if (hosting && offline) return 'You are offline. Your friends can’t reach the table.';
+  if (line === 'up' && nobodyFindsUs(view)) return 'Friends can’t find this table right now. Try another network.';
   if (line === 'up' && !waitingForHost) return null;
   if (offline) return 'You are offline.';
   if (outdated === 'friend') return oldHostWords(hostName);
+  if (waitingForHost && unreachable) return UNREACHABLE;
+  if (hostLongGone) return `Still waiting for ${hostName ?? 'the host'}, who may have closed the table.`;
   if (waitingForHost) return hostName ? `Waiting for ${hostName}, who hosts this table.` : 'Waiting for the host of this table.';
   if (!long) return 'Connection lost. Getting you back.';
   return view.online
@@ -163,18 +175,22 @@ export function lineWords(view, long = false) {
 }
 
 /** While the seat I had is looked for. */
-export function returningWords({ line, hostName, waitingForHost, offline, outdated }) {
+export function returningWords({ line, hostName, waitingForHost, hostLongGone, offline, outdated, unreachable, level }) {
+  if (level) return 'One moment.';
   if (offline) return 'You are offline. You get your seat back when you have a connection.';
   if (outdated === 'friend') return oldHostWords(hostName);
+  if (waitingForHost && unreachable) return `${UNREACHABLE} This page keeps trying.`;
+  if (hostLongGone) return `Still waiting for ${hostName ?? 'the host'}, who may have closed the table. If not, your seat is still there.`;
   if (waitingForHost) return `Waiting for ${hostName ?? 'the host'} to open Rumi again. Your seat is kept.`;
   return line === 'down' ? 'Can’t reach the table yet. Trying again.' : 'Finding your seat.';
 }
 
 /** Online, while the table for a code is looked for. Its host may just be sending the invite, so that can take a while. */
-export function searchingWords({ code, searching, hostName, offline, outdated }) {
+export function searchingWords({ code, searching, hostName, offline, outdated, unreachable }) {
   const title = searching === 'long' ? `No answer from table ${code} yet` : `Finding table ${code}`;
   if (offline) return { title, line: 'You are offline. This page goes on when you have a connection.' };
   if (outdated === 'friend') return { title, line: oldHostWords(hostName) };
+  if (unreachable) return { title, line: `${UNREACHABLE} This page keeps trying.` };
   return {
     title,
     line: searching === 'long'
@@ -185,12 +201,13 @@ export function searchingWords({ code, searching, hostName, offline, outdated })
 
 /** While my seat is given up. */
 export function leavingWords({ line, hostName, waitingForHost }) {
-  if (waitingForHost) return `${hostName ?? 'The host'} isn’t here right now. Your seat is given up when the table is open again, so keep this page open.`;
-  return line === 'up' ? 'One moment.' : 'There is no connection right now. Your seat is given up when the connection is back, so keep this page open.';
+  if (waitingForHost) return `${hostName ?? 'The host'} isn’t here right now. Your seat is given up when the table is open again, so keep this page open. If you go to the start, you keep your seat.`;
+  return line === 'up' ? 'One moment.' : 'There is no connection right now. Your seat is given up when the connection is back, so keep this page open. If you go to the start, you keep your seat.';
 }
 
 /** Why a table is closed. `closedBy`: the host who left it, if that was why. */
 export function closedWords(view) {
+  if (view.level) return `${view.failed ? 'Something went wrong inside it.' : 'It could not be opened any more.'} Its scores are gone too.`;
   const why = view.closedBy ? `${view.closedBy} closed the table.`
     : view.failed ? 'Something went wrong inside it.'
     : view.online ? 'Its host left, or nobody came back to it for a while.'
@@ -212,9 +229,10 @@ export function eventText(event, state) {
   if (state.phase !== 'playing' && MOVES.includes(event.kind)) return null; // the screen says how the game ended
   const mine = event.playerId === state.you;
   const who = mine ? 'You' : players.get(state, event.playerId)?.name ?? 'Someone';
+  const withBots = players.bots(state).length > 0; // they come and go when I choose how many there are
   switch (event.kind) {
-    case 'joined': return mine ? null : `${event.name} sat down`;
-    case 'left': return event.by ? leftWords(event, state.you, state.players) : `${event.name} left the table`;
+    case 'joined': return mine || withBots ? null : `${event.name} sat down`;
+    case 'left': return withBots ? null : event.by ? leftWords(event, state.you, state.players) : `${event.name} left the table`;
     case 'settings': return mine ? null : `${who} changed ${settingWords(event)}`;
     case 'dealt': return `${who} drew the highest tile, ${event.num}, and ${mine ? 'start' : 'starts'}`;
     case 'played':

@@ -8,8 +8,10 @@
 
 import {
   ALONE_AT_MOST, ALONE_FOR, APP, FALLBACK, FALLBACK_AFTER, GREETING_WITHIN, ICE_SERVERS, LARGEST_MESSAGE, MAX_PEERS,
-  NOT_SOONER, PROTOCOL, RELAYS, SLEPT,
+  NOT_SOONER, PROTOCOL, RELAYS, SLEPT, UNREACHABLE_AFTER,
 } from './config.js';
+import { channelOf } from './proof.js';
+import { RelaySocket } from './relay.js';
 
 const BEAT = 2000;
 const LAST_WORDS = 300; // how long leaving waits for what is still to be sent
@@ -26,8 +28,9 @@ class Link {
   #action;
   #sending = Promise.resolve();
 
-  constructor(id, connection, action) {
+  constructor(id, connection, action, role) {
     this.id = id;
+    this.channel = channelOf(connection, role); // for proof.js
     this.#connection = connection;
     this.#action = action;
     this.up = true;
@@ -51,6 +54,8 @@ class Link {
   drop() { this.#connection.close(); }
 }
 
+const isOpen = (socket) => socket.readyState === WebSocket.OPEN;
+
 /**
  * Connects this page to the others at table `code`, as its 'host' or as a 'guest', and does so again by itself whenever
  * that is needed, until close(). A page has one of these at a time: a new one closes the one before.
@@ -62,6 +67,7 @@ class Link {
  *     hostHere          whether the host is connected. Always true for the host.
  *     offline           this device has no network
  *     outdated          'me' if someone at the table has a newer version of the page, 'friend' if an older one, or null
+ *     unreachable       none of the places where friends find each other answers, for a while now
  */
 export class Peers {
   #rooms = []; // { room, links: Trystero's name of a page -> Link }
@@ -71,6 +77,7 @@ export class Peers {
   #aloneSince = Date.now();
   #patience = ALONE_FOR;
   #beatAt = Date.now();
+  #metAt = Date.now(); // when a relay was there last
   #beat = setInterval(() => this.#check(), BEAT);
   #fallback = null;
   #trystero = null;
@@ -78,7 +85,7 @@ export class Peers {
   constructor({ code, role, onJoin, onLeave, onText, onStatus }) {
     Object.assign(this, { code, role, onJoin, onLeave, onText, onStatus });
     this.links = []; // the newest last
-    this.status = { hostHere: role === 'host', offline: !navigator.onLine, outdated: null };
+    this.status = { hostHere: role === 'host', offline: !navigator.onLine, outdated: null, unreachable: false };
     this.closed = false;
     current?.close();
     current = this;
@@ -99,6 +106,15 @@ export class Peers {
   /** For someone who can't wait: starts over now, unless the host is there or the last start may still lead to them. */
   retry() {
     if (!this.status.hostHere && Date.now() - this.#enteredAt > ALONE_FOR) this.#renew();
+  }
+
+  /**
+   * A guest found out that this is not the host. The connection stays, but without a word, as between two guests.
+   * `outdated`: it may be the host, with an older version of the page, which can't show it.
+   */
+  refuse(link, { outdated }) {
+    this.#gone(link);
+    if (outdated) this.#tell({ outdated: 'friend' });
   }
 
   /** Leaves the table. What was sent before still goes out. */
@@ -122,6 +138,8 @@ export class Peers {
     const slept = now - this.#beatAt > SLEPT;
     this.#beatAt = now;
     for (const link of [...this.links]) if (link.broken) this.#gone(link); // the browser doesn't always say so
+    if (slept || this.#relays.some(isOpen)) this.#metAt = now;
+    this.#tell({ unreachable: now - this.#metAt > UNREACHABLE_AFTER });
     if (this.#renewing) return;
     const alone = !this.status.hostHere && now - this.#aloneSince > this.#patience;
     if (slept) this.#patience = ALONE_FOR;
@@ -143,6 +161,7 @@ export class Peers {
 
   async #enter() {
     await leaving;
+    globalThis.WebSocket = RelaySocket; // Trystero takes it from there
     let trystero;
     try {
       trystero = await import('./vendor/trystero/trystero.js');
@@ -165,7 +184,9 @@ export class Peers {
     const greetings = new Map(); // what a page said about itself
     const config = {
       appId: APP,
-      password: this.code, // so what the pages tell each other to connect is not in plain sight at the relays
+      // So what the pages tell each other to connect is not in plain sight at the relays. It is no secret from them either:
+      // there are so few codes that a relay can try them all, and then it knows as much as somebody who was given the code.
+      password: this.code,
       relayConfig: { urls, warnOnRelayFailure: false },
       rtcConfig: { iceServers: ICE_SERVERS },
       ...(this.role === 'host' && { maxReceiveBytes: LARGEST_MESSAGE + FRAME }),
@@ -197,7 +218,7 @@ export class Peers {
         this.#tell({ outdated: me ? 'me' : 'friend' });
         return;
       }
-      const link = new Link(id, room.getPeers()[id], action);
+      const link = new Link(id, room.getPeers()[id], action, this.role);
       links.set(id, link);
       this.links.push(link);
       this.#patience = ALONE_FOR;
@@ -206,6 +227,13 @@ export class Peers {
     };
     room.onPeerLeave = (id) => { if (links.has(id)) this.#gone(links.get(id)); };
     this.#rooms.push({ room, links });
+  }
+
+  /** The lines to the relays and trackers. */
+  get #relays() {
+    if (!this.#trystero) return [];
+    const { nostrSockets, torrentSockets } = this.#trystero;
+    return [nostrSockets(), torrentSockets()].flatMap(Object.values);
   }
 
   get #connected() {
@@ -241,8 +269,6 @@ export class Peers {
       await room.leave();
       for (const connection of connections) connection.close(); // Trystero keeps them for the next time, dead or not
     }));
-    if (!relays || !this.#trystero) return;
-    const { nostrSockets, torrentSockets } = this.#trystero;
-    for (const socket of [nostrSockets(), torrentSockets()].flatMap(Object.values)) socket.close();
+    if (relays) for (const socket of this.#relays) socket.close();
   }
 }

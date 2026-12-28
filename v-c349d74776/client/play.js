@@ -5,7 +5,7 @@ import { MoreTable, TableSets, friendRing, useFollow } from './cloth.js';
 import { attachDrag } from './drag.js';
 import { Flip } from './flip.js';
 import { rackLayout, tableLayout } from './layout.js';
-import { Button, Cup, Icon, Notices, useClock, useMedia, useSettled, useSize, useWide } from './parts.js';
+import { Button, Cup, Icon, Notices, useClock, useMedia, useSettled, useSize, useTitle, useWide } from './parts.js';
 import { Rack, rackGrid } from './rackview.js';
 import { findTarget } from './targets.js';
 import {
@@ -27,6 +27,7 @@ export function Play({ game, openSheet }) {
   const keys = wide || (sideways && mouse); // a low window on a computer names the keys too
 
   const root = useRef(null);
+  const title = useTitle();
   const cloth = useRef(null);
   const scroller = useRef(null);
   const rack = useRef(null);
@@ -213,6 +214,7 @@ export function Play({ game, openSheet }) {
   const canFinish = mine && settled && action.enabled && !busy && line === 'up';
   const canArm = !mine && settled && plan.playable;
 
+  useKeptFocus(root, title, canFinish || canArm);
   useSecondTaps(root, turn?.sets);
   useKeys({
     root, hand, game, holding: drag !== null,
@@ -277,7 +279,7 @@ export function Play({ game, openSheet }) {
               ${drag ? 'Drop here for a new set' : 'Make a new set'}</button>`}
         </section>
         <section class="panel">
-          <${TurnBar} view=${game.view} mine=${mine} words=${words} warn=${mine && chosen.size === 0 && (status.unfinished.length > 0 || status.misplaced !== null)} />
+          <${TurnBar} title=${title} view=${game.view} mine=${mine} words=${words} warn=${mine && chosen.size === 0 && (status.unfinished.length > 0 || status.misplaced !== null)} />
           <div class="rack-box" ref=${rackBox}>
             <div ref=${rack}>
               <${Rack} grid=${grid} hand=${hand} held=${held} target=${target} selected=${chosen} fresh=${new Set(state.drew)}
@@ -315,7 +317,7 @@ function KeepPlace({ scroller, mine, room }) {
 
 /** Everyone else, in the order they play after me. */
 function Friends({ view, openSheet }) {
-  const { state } = view;
+  const { state, level } = view;
   const start = state.order.indexOf(state.you);
   const others = [...state.order.slice(start + 1), ...state.order.slice(0, start)].map((id) => players.get(state, id));
   const waiting = state.players.filter((p) => !p.inRound);
@@ -324,8 +326,8 @@ function Friends({ view, openSheet }) {
     <header class="friends ${all.length > 3 ? 'many' : all.length === 3 ? 'three' : ''}">
       <ul>${all.map((p) => html`<li key=${p.id}><${Friend} player=${p} view=${view} openSheet=${openSheet} /></li>`)}</ul>
       <div class="table-info">
-        <button type="button" class="menu-button" aria-label="Menu, table ${state.code}" onClick=${() => openSheet({ name: 'menu' })}>
-          <${Icon} name="menu" /><span>Table ${state.code}</span></button>
+        <button type="button" class="menu-button" aria-label=${level ? 'Menu' : `Menu, table ${state.code}`} onClick=${() => openSheet({ name: 'menu' })}>
+          <${Icon} name="menu" /><span>${level ? 'Menu' : `Table ${state.code}`}</span></button>
         <span class="which-game">${gameWords(state.match)}</span>
         <span data-pool>${state.poolCount > 0 ? count(state.poolCount, 'tile') : 'No tiles'} left${' '}<span class="roomy">to draw</span></span>
       </div>
@@ -344,17 +346,32 @@ function Friend({ player, view, openSheet }) {
     : html`<button type="button" class="friend" data-cup=${player.id} onClick=${() => openSheet({ name: 'away', id: player.id })}>${inside}</button>`;
 }
 
-function TurnBar({ view, mine, words, warn }) {
+function TurnBar({ title, view, mine, words, warn }) {
   const clock = useClock(mine ? view.state.turn : null, view);
   const low = clock?.low;
   return html`
     <div class="turn-bar">
       <div class="timer ${clock ? '' : 'idle'} ${low ? 'low' : ''}"><span style=${{ transform: `scaleX(${clock?.left ?? 0})` }} /></div>
-      <h1 aria-live="polite">${words.title}</h1>
+      <h1 ref=${title} tabindex="-1" aria-live="polite">${words.title}</h1>
       ${clock && html`<span class="clock ${low ? 'low' : ''}" role="timer">${clock.text}</span>`}
       <span class="offscreen" aria-live="polite">${low ? '10 seconds left' : ''}</span>
       <p class="turn-line ${warn ? 'warn' : ''}" id="turn-line" aria-live="polite">${words.check && html`<${Icon} name="check" />`}${words.line}</p>
     </div>`;
+}
+
+/**
+ * A button that is switched off loses the focus, and Tab would then leave the page. For whoever presses the main button
+ * with a key, the title keeps the focus until that button works again. `works`: whether it does.
+ */
+function useKeptFocus(root, title, works) {
+  const kept = useRef(false);
+  useLayoutEffect(() => {
+    const main = root.current.querySelector('.actions .main');
+    if (!works) {
+      kept.current = document.activeElement === main && main.matches(':focus-visible');
+      if (kept.current) title.current.focus({ preventScroll: true });
+    } else if (kept.current && document.activeElement === title.current) main.focus({ preventScroll: true });
+  }, [works]);
 }
 
 const DOUBLE_TAP = 400; // ms

@@ -155,7 +155,7 @@ export class Desk {
       case 'create':
         return this.#takeSeat(connection, () => this.rooms.create(message.name, address));
       case 'join':
-        return this.#takeSeat(connection, () => this.rooms.join(message.code, message.name, address));
+        return this.#takeSeat(connection, () => this.rooms.join(message.code, message.name, address, message.id));
       case 'resume':
         return this.#takeSeat(connection, () => this.rooms.resume(message.code, message.token, address));
     }

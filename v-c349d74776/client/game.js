@@ -2,6 +2,7 @@
 // The screens read `game.view` and call the actions; nothing here touches the page itself.
 
 import { AWAY_TURN } from '../shared/table.js';
+import { secureToken } from '../table/random.js';
 import { chime, tap } from './device.js';
 import { memory } from './memory.js';
 import { createLine } from './net.js';
@@ -18,7 +19,7 @@ const HOME = {
   code: '',
   failed: false, // the table was closed in the middle of things, because of a mistake in the program
   closedBy: null, // the host who closed it
-  entering: null, // 'create' or 'join' while the server is asked
+  entering: null, // 'create', 'bots' or 'join' while the server is asked
   error: null, // { code, text }: why sitting down didn't work
   state: null, // the latest state message
   turn: null, // my draft, see turn.js; null when it isn't my turn
@@ -26,16 +27,21 @@ const HOME = {
   armed: false, // lay the ready sets when my turn starts
   busy: false, // end or draw sent, waiting for the answer
   activity: '',
-  // Online a friend's browser runs the table. At home these never change.
+  level: null, // how well the bots play, 'easy' or 'hard', if I play against bots. Then this browser runs the table
+  // Online a friend's browser runs the table. At home these never change, but for a game against bots.
   hosting: false, // it is this one
   hostName: null, // whose it is, as far as I know
   waitingForHost: false, // I have a seat, or go back to one, and theirs isn't there
+  hostLongGone: false, // and that for a while now. They may have closed the table, and nobody can tell me
   searching: null, // while a table is looked for: 'soon' at first, then 'long'
 };
 
 // How long a friend's page can take to answer before the words on screen change, in ms. Nobody stops looking then.
 const FOUND_WITHIN = 12_000;
 const BACK_WITHIN = 5000;
+const LONG_GONE = 60_000;
+
+const CLOCK_JUMP = 1000; // ms. No clock runs so differently by itself: somebody set it, or the phone put it right
 
 export function createGame() {
   let view = {
@@ -45,12 +51,14 @@ export function createGame() {
     notices: [],
     sound: memory.soundOn(),
     online,
-    offline: false, // this device has no network. Only watched online, as is the next one
+    offline: false, // this device has no network. Only watched online, as are the next two
     outdated: null, // 'me' or 'friend': whose page is too old to play with the other's
+    unreachable: false, // for a while now nobody can find the table, and I can find none
   };
   const listeners = new Set();
   let asked = null; // the create or join message being answered
-  let token = null; // of my seat at view.code; also in memory, but that can be blocked
+  let seat = null; // mine at view.code, { token, proves }; also in memory, but that can be blocked
+  let clockSet = 0; // how my device's clock stood to its stopwatch when view.offset was taken
   let fresh = true; // on this connection no state has come yet
   let unsent = false; // the server has not shown my latest moves back yet
   let lastVersion = -1;
@@ -61,6 +69,7 @@ export function createGame() {
   let noticeId = 0;
   let busyTimer = null;
   let waitTimer = null;
+  let goneTimer = null;
 
   function show(patch) {
     view = { ...view, ...patch };
@@ -76,45 +85,56 @@ export function createGame() {
     show({ notices: tone === 'no' ? [notice, ...news] : [...refusal, ...news.slice(-2), notice] });
   }
 
+  function waitForHost() {
+    if (view.waitingForHost) return;
+    show({ waitingForHost: true });
+    goneTimer = setTimeout(() => show({ hostLongGone: true }), LONG_GONE);
+  }
+
+  const mySeat = () => seat ?? memory.seats()[view.code] ?? { token: '' };
+
   const way = createWay({
-    onStatus: ({ offline, outdated }) => show({ offline, outdated }),
+    onStatus: ({ offline, outdated, unreachable }) => show({ offline, outdated, unreachable }),
     onLost: () => onError({ code: 'REPLACED' }),
   });
 
   const line = createLine({
-    openSocket: way.openSocket,
+    openSocket: () => way.openSocket(asked ? null : mySeat()),
     patient: online,
     hello() {
       fresh = true;
-      return asked ?? { t: 'resume', code: view.code, token: token ?? memory.seats()[view.code]?.token ?? '' };
+      return asked ?? { t: 'resume', code: view.code, token: mySeat().token };
     },
     onMessage(message) {
       if (message.t === 'state') onState(message);
       else if (message.t === 'joined') onJoined(message);
       else if (message.t === 'error') onError(message);
       else if (message.t === 'pong' && leaving) gone();
+      else if (message.t === 'pong' && myClockJumped()) show({ offset: offsetTo(message.now) });
     },
     onChange(status) {
       if (status === 'down' && asked && !online) return refuseEntry('NO_LINE'); // online a friend may still be on their way
       if (status === view.line) return;
       show({ line: status });
       if (status !== 'down' || asked) return;
-      if (online && !view.hosting) show({ waitingForHost: true }); // until the next state, or the clock would jump
+      if (online && !view.hosting) waitForHost(); // until the next state, or the clock would jump
       else if (view.turn) shortenTurn();
     },
   });
 
-  /** Starts the line to a table, or to a new one if `code` is null. */
-  function reach(code, how) {
+  /** Starts the line to a table, or to a new one if `code` is null. `takeOver`: also if another tab runs it. */
+  function reach(code, takeOver = false) {
+    const { hosting, level } = view;
     line.stop();
     clearTimeout(waitTimer);
-    if (online && !how.hosting) {
+    clearTimeout(goneTimer);
+    if (online && !hosting) {
       waitTimer = setTimeout(
-        () => show(view.searching ? { searching: 'long' } : { waitingForHost: true }),
+        () => (view.searching ? show({ searching: 'long' }) : waitForHost()),
         view.searching ? FOUND_WITHIN : BACK_WITHIN,
       );
     }
-    way.to(code, how, (error) => {
+    way.to(code, { hosting, takeOver, level }, (error) => {
       if (error) onError({ code: error });
       else line.start();
     });
@@ -124,7 +144,8 @@ export function createGame() {
     line.stop();
     way.close();
     clearTimeout(waitTimer);
-    if (online) show({ offline: false, outdated: null }); // nobody watches that any more
+    clearTimeout(goneTimer);
+    if (online) show({ offline: false, outdated: null, unreachable: false }); // nobody watches that any more
   }
 
   /** The server now ends this turn after AWAY_TURN at most. The first state after coming back has the real time again. */
@@ -134,27 +155,48 @@ export function createGame() {
     show({ state: { ...state, turn: { ...state.turn, endsAt } } });
   }
 
+  // ---- the server's clock ----
+
+  const stopwatch = () => Date.now() - performance.now(); // only changes when somebody sets the clock of this device
+  const myClockJumped = () => Math.abs(stopwatch() - clockSet) > CLOCK_JUMP;
+
+  /**
+   * What to add to my clock. A message that was held up on the way makes the server's look slow, never fast: believe the
+   * highest, unless one of the two clocks was set (`anew`) since then.
+   */
+  function offsetTo(now, anew = false) {
+    const offset = now - Date.now();
+    if (!anew && !myClockJumped()) return Math.max(offset, view.offset);
+    clockSet = stopwatch();
+    return offset;
+  }
+
+  // The answer has the server's time.
+  setInterval(() => { if (view.place === 'seated' && myClockJumped()) line.ask({ t: 'ping' }); }, 1000);
+
   // ---- from the server ----
 
-  function onJoined({ code, token: mine, address }) {
+  function onJoined({ code, token, address }) {
     if (leaving) return sayGoodbye();
     asked = null;
     sitDownAs = null;
-    token = mine;
-    history.replaceState(history.state, '', tableAddress(code));
+    seat = { token, proves: way.proves };
+    history.replaceState(history.state, '', view.level ? startAddress() : tableAddress(code)); // no code to share with bots
+    memory.saveGameHere(view.level ? code : null);
     show({ code, address, error: null });
     saveSeat();
   }
 
   function saveSeat() {
-    const { code, hosting, hostName } = view;
-    memory.saveSeat(code, { token, hosting, hostName });
+    const { code, hosting, hostName, level } = view;
+    memory.saveSeat(code, { ...seat, hosting, hostName, ...(level && { level }) });
   }
 
   function onState(state) {
     if (leaving) return;
     if (!fresh && state.v <= lastVersion) return;
     clearTimeout(waitTimer);
+    clearTimeout(goneTimer);
     const before = view.state;
     const sameRound = before?.round === state.round;
     const remembered = before ? (sameRound ? view.order : []) : memory.rackOrder(state.code, state.round);
@@ -173,9 +215,8 @@ export function createGame() {
     if (!turn || began) finishing = null;
     const finishAgain = fresh && finishing !== null && sameSets(turn.sets, finishing.board);
 
-    // The server's clock. A message that was held up on the way makes it look slow, never fast: believe the highest.
-    // Another epoch: that clock stood still for a while, and is behind by more than before.
-    const offset = Math.max(state.now - Date.now(), fresh || state.epoch !== before?.epoch ? -Infinity : view.offset);
+    // Another epoch: the server's clock stood still for a while, and is behind by more than before.
+    const offset = offsetTo(state.now, fresh || state.epoch !== before?.epoch);
     const first = lastVersion < 0;
     lastVersion = state.v;
     fresh = false;
@@ -189,6 +230,7 @@ export function createGame() {
       entering: null,
       searching: null,
       waitingForHost: false,
+      hostLongGone: false,
       hostName,
       state,
       turn,
@@ -227,8 +269,8 @@ export function createGame() {
   function onError({ code }) {
     if (asked) return refuseEntry(code);
     if (code === 'SEAT_GONE' && sitDownAs) {
-      memory.forgetSeat(view.code, token);
-      return enter('join', { t: 'join', code: view.code, name: sitDownAs }, sitDownAs);
+      memory.forgetSeat(view.code, seat?.token);
+      return askToSit(view.code, sitDownAs);
     }
     if (leaving && ['NO_ROOM', 'SEAT_GONE', 'NOT_IN_ROOM', 'HOST_LEFT'].includes(code)) return gone();
     if (code === 'TOO_FAST') return slowDown();
@@ -238,7 +280,7 @@ export function createGame() {
       return show({ place: 'replaced', line: 'idle' });
     }
     if (code === 'HOST_LEFT') return lostSeat({ place: 'closed', code: view.code, closedBy: view.hostName });
-    if (code === 'NO_ROOM') return lostSeat({ place: 'closed', code: view.code, failed: !fresh });
+    if (code === 'NO_ROOM') return lostSeat({ place: 'closed', code: view.code, level: view.level, failed: !fresh });
     if (code === 'SEAT_GONE' || code === 'NOT_IN_ROOM') return lostSeat({ code: view.code, error: { code, text: errorText(code) } });
     if (code === 'NOT_YOUR_TURN' || code === 'NOT_NOW') return show({ busy: false });
     show({ busy: false });
@@ -256,12 +298,13 @@ export function createGame() {
     const tableCode = asked.code;
     asked = null;
     hangUp();
-    show({ place: 'home', entering: null, hosting: false, searching: null, line: 'idle', error: { code, text: errorText(code, tableCode) } });
+    show({ ...HOME, code: view.code, line: 'idle', error: { code, text: errorText(code, tableCode) } });
   }
 
   function lostSeat(patch) {
-    memory.forgetSeat(view.code, token);
-    token = null;
+    memory.forgetSeat(view.code, seat?.token);
+    memory.saveGameHere(null);
+    seat = null;
     hangUp();
     reset();
     show({ ...HOME, line: 'idle', notices: [], ...patch });
@@ -292,17 +335,17 @@ export function createGame() {
     memory.saveName(name);
     asked = message;
     reset();
-    show({ entering: kind, error: null });
-    if (online) searchOrHost(message);
-    reach(message.code ?? null, { hosting: kind === 'create' });
+    const { code } = message;
+    show({ entering: kind, error: null, hosting: kind === 'bots' || (online && !code), level: kind === 'bots' ? 'easy' : null });
+    if (online && code) { // it has to be found first. The address keeps the code, for a reload meanwhile
+      history.replaceState(history.state, '', tableAddress(code));
+      show({ code, searching: 'soon' });
+    }
+    reach(code ?? null);
   }
 
-  /** Online the table is on this page, or it has to be found first. The address keeps the code, for a reload meanwhile. */
-  function searchOrHost({ code }) {
-    if (!code) return show({ hosting: true });
-    history.replaceState(history.state, '', tableAddress(code));
-    show({ code, searching: 'soon' });
-  }
+  /** The id is for this one time: the host's page may go away before it can say that I sit, and then this is sent again. */
+  const askToSit = (code, name) => enter('join', { t: 'join', code, name, id: secureToken() }, name);
 
   function sendDraft() {
     const { turn } = view;
@@ -341,28 +384,33 @@ export function createGame() {
 
     /** Called once with the code in the page's address, or '': back to a held seat, or the home screen. */
     open(code) {
-      if (code && memory.seats()[code]) return game.resume(code);
+      const held = code || memory.gameHere();
+      if (held && memory.seats()[held]) return game.resume(held);
       show({ ...HOME, code });
     },
 
     create(name) { enter('create', { t: 'create', name }, name); },
+    playWithBots(name) { enter('bots', { t: 'create', name }, name); },
     /** At a table where this browser has a seat, that seat. A new one would overwrite its token. */
     join(code, name) {
-      if (!memory.seats()[code]) return enter('join', { t: 'join', code, name }, name);
+      if (!memory.seats()[code]) return askToSit(code, name);
       memory.saveName(name);
       game.resume(code);
       sitDownAs = name;
     },
     resume(code) {
-      const { hosting = false, hostName = null } = memory.seats()[code] ?? {};
+      const held = memory.seats()[code];
+      // The table was on this device, and is closed: from another tab, where I played on.
+      if (!held && view.hosting) return lostSeat({ place: 'closed', code, level: view.level });
+      const { hosting = false, hostName = null, level = null } = held ?? {};
       const takeOver = view.place === 'replaced'; // "Play here instead"
       asked = null;
       sitDownAs = null;
       leaving = false;
-      if (code !== view.code) token = null;
+      if (code !== view.code) seat = null;
       reset();
-      show({ ...HOME, place: 'returning', code, hosting, hostName });
-      reach(code, { hosting, takeOver });
+      show({ ...HOME, place: 'returning', code, hosting, hostName, level });
+      reach(code, takeOver);
     },
     retry() {
       line.retryNow();
@@ -370,8 +418,10 @@ export function createGame() {
     },
     goHome() {
       asked = null;
+      leaving = false; // nobody heard it, so the seat stays mine
       hangUp();
       history.replaceState(history.state, '', startAddress());
+      memory.saveGameHere(null);
       show({ ...HOME, code: view.searching ? view.code : '' }); // one letter of it may be wrong
     },
     leave() {
@@ -388,6 +438,13 @@ export function createGame() {
       line.ask({ t: 'ping' }); // a seat that is free already gets no answer
     },
     changeSettings: (settings) => line.ask({ t: 'settings', ...settings }),
+    /** How many there are (`count`) or how well they play (`level`). Between games. */
+    changeBots(change) {
+      way.changeBots(change);
+      if (!change.level) return;
+      show({ level: change.level });
+      saveSeat();
+    },
 
     /** Moves tiles to the table or back. False if the move is not allowed. */
     move(tiles, to) {

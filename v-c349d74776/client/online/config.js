@@ -13,9 +13,12 @@
 const STUN = ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
 const TURN = [];
 
-// Public places where the browsers of one table find each other. They see that somebody looks for a table, and nothing
-// of the game. Everyone needs the same ones, so a change only works for those who loaded the page after it.
-const NOSTR = ['wss://nos.lol', 'wss://nostr.red5d.dev', 'wss://relay.degmods.com', 'wss://relay.kaleidoswap.com', 'wss://relay-dev.gulugulu.moe'];
+// Public places where the browsers of one table find each other. They see internet addresses and that somebody looks for a
+// table, and nothing of the game. Whoever runs one, or reads along on a relay, can also find out the code, as there are only
+// 160,000 of them, and sit down with it like a friend. Everyone needs the same places: after a change, a new page finds one
+// that was loaded before it only through those that stayed. All of these worked every time on 28 December 2026 (three or
+// four tries each).
+const NOSTR = ['wss://relay.degmods.com', 'wss://relay-dev.gulugulu.moe', 'wss://nostr.rblb.it', 'wss://relay.grigic.org', 'wss://relay.nostrmap.net', 'wss://relay.piazza.today'];
 const TRACKERS = ['wss://open.ftorrent.com', 'wss://tracker.webtorrent.dev', 'wss://tracker.openwebtorrent.com'];
 
 /** On this computer, ?relay=ws://127.0.0.1:PORT makes that the only outside help there is. For the tests. */
@@ -41,6 +44,7 @@ export const LARGEST_MESSAGE = 16 * 1024; // what the host takes. A guest never 
 // All in milliseconds
 export const FALLBACK_AFTER = 5000;
 export const GREETING_WITHIN = 8000;
+export const UNREACHABLE_AFTER = 15_000; // no line to any of the places above for so long: friends can't find the table
 export const SLEPT = 10_000; // a page that stood still for this long has lost its connections
 export const ALONE_FOR = 15_000; // a guest without a host starts over after this, then after twice as long, ...
 export const ALONE_AT_MOST = 60_000; // ... up to this

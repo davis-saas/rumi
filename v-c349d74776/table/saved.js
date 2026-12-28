@@ -19,6 +19,7 @@ const isTile = (value) => EVERY_TILE.has(value);
 const isBoard = (value) => readBoard(value)?.every(({ tiles }) => analyzeSet(tiles)) ?? false;
 const oneOf = (list) => (value) => list.includes(value);
 const nullOr = (fits) => (value) => value === null || fits(value);
+const orMissing = (fits) => (value) => value === undefined || fits(value); // tables saved by an older version don't have it
 const listOf = (fits) => (value) => Array.isArray(value) && value.every(fits);
 const byId = (fits) => listOf((pair) => Array.isArray(pair) && pair.length === 2 && isId(pair[0]) && fits(pair[1]));
 const shape = (fields) => (value) => isObject(value) && Object.entries(fields).every(([name, fits]) => fits(value[name]));
@@ -40,7 +41,10 @@ const isTable = shape({
     wins: isCount,
     score: Number.isSafeInteger,
     ready: isYesNo,
+    bot: (value) => value === undefined || value === true,
+    joinId: orMissing(isText),
   })),
+  freed: orMissing(listOf(isText)),
   lastMember: isCount,
   phase: oneOf(['lobby', 'playing', 'roundOver']),
   settings: shape({ turnSeconds: oneOf(TURN_SECONDS), rounds: oneOf(ROUNDS), cloth: oneOf(CLOTHS) }),
