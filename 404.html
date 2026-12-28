@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<title>Rumi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="only dark">
+<style>
+body { margin: 0; padding: 24px; background: #14564C; color: #FFF; font: 600 17px/1.5 system-ui, sans-serif; }
+a { color: inherit; }
+</style>
+<script>
+// GitHub shows this page for every address that has no file. It can't know which folder the game is in, so it goes up one
+// folder at a time until there is a page: /rumi/GTKM -> /rumi/#GTKM, and /rumi/a/b -> /rumi/a/ -> /rumi/. The address
+// gets shorter every time, so this always ends.
+const path = location.pathname.replace(/^\/+/, ''); // or "//elsewhere/" would lead to another site
+const code = /(?:^|\/)([A-Za-z]{4})(?:%\w\w|[^\w/])*$/.exec(path); // also with the full stop of the message it came in
+if (path) {
+  const folder = path.replace(/[^/]*\/*$/, '');
+  location.replace(location.origin + '/' + folder + location.search + (code ? '#' + code[1].toUpperCase() : ''));
+}
+</script>
+</head>
+<body><p>There is nothing at this address. <a href="./">Go to the start of Rumi</a></p></body>
+</html>
