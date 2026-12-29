@@ -11,21 +11,35 @@ import { LEVELS, TURN_CHOICES, aloneWords, awayWords, count, deckWords, players,
 const BOTS = Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 1);
 const SEATS = ['top', 'left', 'right', 'left low', 'right low'];
 
+/** Radio buttons as everyone knows them: Tab goes to the chosen one, and the arrow keys choose the next. */
+const radio = (checked) => ({ type: 'button', role: 'radio', 'aria-checked': checked ? 'true' : 'false', tabindex: checked ? 0 : -1 });
+const STEPS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+function chooseNext(event) {
+  const step = STEPS[event.key];
+  if (!step || event.altKey || event.metaKey) return; // with those the browser goes back
+  event.preventDefault();
+  if (event.repeat) return;
+  const all = [...event.currentTarget.children];
+  const next = all[(all.indexOf(event.target) + step + all.length) % all.length];
+  next.focus();
+  next.click();
+}
+
 export function Swatches({ game }) {
   const { cloth } = game.view.state.settings;
   return html`
-    <div class="swatches" role="radiogroup" aria-label="Tablecloth">
+    <div class="swatches" role="radiogroup" aria-label="Tablecloth" onKeyDown=${chooseNext}>
       ${CLOTHS.map((name) => html`
-        <button type="button" role="radio" aria-checked=${name === cloth ? 'true' : 'false'} aria-label="${name[0].toUpperCase()}${name.slice(1)} cloth"
+        <button ...${radio(name === cloth)} aria-label="${name[0].toUpperCase()}${name.slice(1)} cloth"
           class="swatch ${name}" onClick=${() => game.changeSettings({ cloth: name })}><span /></button>`)}
     </div>`;
 }
 
 /** One of a few. `items` are { value, short, long }: `short` is on the button, `long` is read out. */
 const Choices = ({ label, items, chosen, choose }) => html`
-  <div class="choices" role="radiogroup" aria-label=${label}>
+  <div class="choices" role="radiogroup" aria-label=${label} onKeyDown=${chooseNext}>
     ${items.map(({ value, short, long }) => html`
-      <button type="button" role="radio" aria-label=${long} aria-checked=${value === chosen ? 'true' : 'false'}
+      <button ...${radio(value === chosen)} aria-label=${long}
         onClick=${() => choose(value)}><span>${short}</span></button>`)}
   </div>`;
 const numbers = (list, word) => list.map((n) => ({ value: n, short: n, long: count(n, word) }));

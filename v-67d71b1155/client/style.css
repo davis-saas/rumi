@@ -236,6 +236,7 @@ kbd {
 .field > input { height: 50px; padding: 0 16px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .14); font: 600 17px/1 var(--text); }
 .field > input:focus { outline: 2.5px solid var(--gold); }
 .problem { display: flex; font: 600 14px/1.35 var(--text); color: #FFC4B3; }
+.ways > * { height: 56px; line-height: 1.15; white-space: normal; text-wrap: balance; }
 .hint { font: 500 14px/1.35 var(--text); color: var(--quiet); }
 .lobby .hint { margin: -4px 0; }
 .code-field { position: relative; }
@@ -305,7 +306,7 @@ kbd {
 .seat .cup { width: calc(60px * var(--s)); height: calc(60px * var(--s)); }
 .seat strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 14px/1.2 var(--text); }
 .seat-button { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; padding: 0; border: 0; background: none; }
-.host-mark, .bot-mark { margin-top: -17px; padding: 0 7px; border-radius: 8px; background: var(--gold); color: var(--gold-ink); font: 700 11px/15px var(--text); } /* on the edge of the cup, so it takes no room */
+.host-mark, .bot-mark { margin-top: max(-17px, -3px - 20px * var(--s)); padding: 0 7px; border-radius: 8px; background: var(--gold); color: var(--gold-ink); font: 700 11px/15px var(--text); } /* on the edge of the cup, so it takes no room */
 .bot-mark { background: #F1EFE6; color: #17181C; }
 .free-words { font: 600 13px/1.2 var(--text); color: var(--quiet); white-space: nowrap; }
 .seats:has(.top small) .cloth-card > span:first-child { visibility: hidden; } /* "Away" under the friend at the top needs the place */
@@ -352,7 +353,7 @@ kbd {
 .mini { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1 1 0; min-width: 0; padding: 4px 0 0; border: 0; background: none; }
 .mini .cup { width: 48px; height: 48px; }
 .mini strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 13px/1.2 var(--text); }
-.mini small { margin: 0 -8px; font-size: 12px; white-space: nowrap; }
+.mini small { margin: 0 -2px; font-size: 12px; } /* six side by side on a phone: "Next game" takes two lines there */
 
 /* a game has ended */
 .over .hero { height: auto; min-height: 246px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 16px 20px; text-align: center; }
@@ -558,7 +559,7 @@ button.points::after { content: ''; position: absolute; inset: -6px -14px 0; }
 .sheets:has(.sheet) ~ .line-down { display: none; }
 .sheet .line-down { top: calc(8px + var(--top)); bottom: auto; }
 .line-down.my-turn { height: 44px; padding: 0 18px; border: 0; background: var(--gold); color: var(--gold-ink); text-decoration: none; animation: none; }
-.play ~ .line-down, .over ~ .line-down { top: calc(6px + var(--top)); bottom: auto; } /* away from the buttons and the rack */
+.play ~ .line-down, .over ~ .line-down, .watch ~ .line-down { top: calc(6px + var(--top)); bottom: auto; } /* away from the buttons and the rack */
 .over ~ .line-down { left: calc(8px + var(--left)); max-width: calc(100vw - 62px - var(--left) - var(--right)); transform: none; } /* beside the menu button */
 @keyframes late { from { opacity: 0; visibility: hidden; } }
 
@@ -566,6 +567,7 @@ button.points::after { content: ''; position: absolute; inset: -6px -14px 0; }
 .sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .sheet-body { display: flex; flex-direction: column; gap: 14px; padding: 14px 20px calc(20px + var(--bottom)); }
 .sheet header { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
+.sheet header .round { flex: none; }
 .sheet h2 { font-size: 24px; line-height: 1.1; }
 .how { display: flex; flex-direction: column; gap: 6px; }
 .how h3 { margin-top: 10px; font-size: 18px; line-height: 1.2; }
@@ -591,6 +593,8 @@ button.points::after { content: ''; position: absolute; inset: -6px -14px 0; }
   /* between the settings and the Deal button, so the title stays readable */
   .lobby ~ .notices { top: auto; bottom: calc(80px + var(--bottom)); }
   .lobby:has(.why) ~ .notices { bottom: calc(112px + var(--bottom)); }
+  .lobby ~ .line-down { bottom: calc(88px + var(--bottom)); }
+  .lobby:has(.why) ~ .line-down { bottom: calc(120px + var(--bottom)); }
   /* a swipe in from the edge of the screen is Back on many phones, so no tile lies there */
   .play .scroller { margin-left: calc(16px + var(--left)); margin-right: calc(16px + var(--right)); }
 }
@@ -620,6 +624,7 @@ button.points::after { content: ''; position: absolute; inset: -6px -14px 0; }
 @media (max-height: 700px) and (orientation: portrait) { .hero { height: 252px; } .cup-1 { top: 6px; } .seats { --s: .66; } }
 @media (max-width: 559px) and (orientation: portrait) {
   .deal { position: sticky; bottom: 0; z-index: 1; margin: auto -16px 0; padding: 14px 16px 12px; background: linear-gradient(transparent, var(--deep) 14px); }
+  .lobby:has(~ .line-down) .deal { padding-top: 78px; } /* with the words about the line above it, and the settings can still be reached */
 }
 @media (max-height: 660px) and (orientation: portrait) {
   .hero { height: 226px; }
@@ -721,6 +726,7 @@ button.points::after { content: ''; position: absolute; inset: -6px -14px 0; }
   .split { overflow: hidden; }
   .split > .side { height: 100%; }
   .over ~ .line-down { max-width: calc(46vw - 62px); }
+  .lobby ~ .line-down { left: 23vw; max-width: calc(46vw - 24px); } /* under the seats */
   .home .hero .cup-1 { left: 8%; top: 22%; }
   .home .hero .cup-2 { left: 48%; top: -26px; }
   .home .hero .cup-3 { right: 6%; top: 30%; }
@@ -908,6 +914,7 @@ button.points::after { content: ''; position: absolute; inset: -6px -14px 0; }
   .qr { width: 124px; height: 124px; }
   .qr-row .button { height: 44px; }
   .lobby .button.tall { height: 52px; }
+  .lobby .deal { position: sticky; bottom: -20px; z-index: 1; margin: auto -8px -20px; padding: 14px 8px 20px; background: linear-gradient(transparent, var(--deep) 14px); }
   .lobby .row { min-height: 44px; }
   .rows .deck { display: none; }
 }

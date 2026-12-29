@@ -142,22 +142,31 @@ class Bot {
   }
 }
 
-/** All bots of one table. `level` is 'easy' or 'hard', and can be changed at any time. */
+/** All bots of one table. `level` is 'easy', 'medium' or 'hard', and can be changed at any time. */
 export class Bots {
   #seated = new Map(); // member id -> Bot
+  #sentAway = { since: 0, bots: [] }; // the members that had to go since this game, in the order they sat
 
   constructor({ desk, clock, level }) {
     Object.assign(this, { desk, clock, level });
   }
 
-  /** Makes them `count`. Whoever came last goes first. */
+  /**
+   * Makes them `count`. Whoever came last goes first, and comes back first: until the next deal a tap on the wrong number
+   * costs nobody what they have won.
+   */
   seat(room, count) {
-    const members = [...room.members.values()];
-    const bots = members.filter((member) => member.bot);
-    for (const { id } of bots.slice(count)) room.leave(id);
-    const names = new Set(members.map((member) => member.name.toLowerCase()));
+    if (this.#sentAway.since !== room.roundNumber) this.#sentAway = { since: room.roundNumber, bots: [] };
+    const away = this.#sentAway.bots;
+    const bots = [...room.members.values()].filter((member) => member.bot);
+    const tooMany = bots.slice(count);
+    for (const { id } of tooMany) room.leave(id);
+    away.unshift(...tooMany);
+    for (const bot of away.splice(0, count - bots.length)) room.takeBack(bot);
+
+    const names = new Set([...room.members.values()].map((member) => member.name.toLowerCase()));
     const free = NAMES.filter((name) => !names.has(name.toLowerCase()));
-    for (let n = bots.length; n < count; n++) room.join(free.shift(), { bot: true });
+    while (room.members.size <= count) room.join(free.shift(), { bot: true }); // and the player
   }
 
   /** After every change at the table: a bot that has just sat down gets its line, also after a reload, and one that left hangs up. */

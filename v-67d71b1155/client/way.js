@@ -6,7 +6,8 @@
 //                  gets ready for a table, or for a new one if `code` is null. ready(null) says that sockets can be opened now,
 //                  ready(error) that they can't: an error code as from the table. It isn't called if something else was
 //                  asked for since. For the table it already leads to nothing changes. `level` as in online/host.js.
-//   openSocket()   for createLine()
+//   openSocket()   for createLine(). Gets the seat to go back to, as in online/socket.js
+//   proves         whether the host has shown that he is the one, as in online/socket.js
 //   changeBots()   as in online/host.js
 //   retry()        for someone who can't wait
 //   close()        ends it. What was sent before still goes out.
@@ -27,7 +28,7 @@ async function load() {
   }
 }
 
-/** `onStatus({ offline, outdated })` as in online/peers.js. `onLost()`: this page ran the table, and another tab took it over. */
+/** `onStatus(status)` as in online/peers.js. `onLost()`: this page ran the table, and another tab took it over. */
 export function createWay({ onStatus, onLost }) {
   let loaded = online ? load() : null; // before the first table: by then the network can be gone. At home few ever need it.
   let table = null; // where it leads
@@ -51,7 +52,8 @@ export function createWay({ onStatus, onLost }) {
       table = found;
       return ready(null);
     },
-    openSocket: () => table.openSocket(),
+    openSocket: (seat) => table.openSocket(seat),
+    get proves() { return table?.proves ?? false; },
     changeBots: (change) => table.changeBots(change),
     retry: () => table?.retry?.(),
     close() {

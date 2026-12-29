@@ -133,7 +133,8 @@ export function QrCode({ text }) {
 /** Up to one short message at a time; when several wait, news gets a little less time. None is lost while nobody looks. */
 export function Notices({ game }) {
   const { notices, state, level, turn } = game.view;
-  const current = notices[0];
+  const listening = useSettled(true, 100); // words that come together with the place for them are not read out
+  const current = listening && notices[0];
   // Bots think for a second at least. What the last one did is gone by then, so that one can read what this one does.
   const quick = level && !turn ? 900 : notices.length > 1 ? 1100 : 2800;
   const time = current?.tone === 'no' ? 2800 : quick;
@@ -211,6 +212,7 @@ const A_WHILE = 60000;
 
 /** The line is lost, see lineWords(). On every screen, and over an open sheet too. */
 export function LineDown({ game }) {
+  const { offline, hosting, line } = game.view;
   const [long, setLong] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLong(true), A_WHILE);
@@ -219,7 +221,7 @@ export function LineDown({ game }) {
   return html`
     <div class="line-down" role="alert">
       <span>${lineWords(game.view, long)}</span>
-      ${!game.view.offline && html`<button type="button" onClick=${game.retry}>Try now</button>`}
+      ${!offline && !(hosting && line === 'up') && html`<button type="button" onClick=${game.retry}>Try now</button>`}
     </div>`;
 }
 

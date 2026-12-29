@@ -56,10 +56,11 @@ export class Rooms {
     return room;
   }
 
-  join(code, name, address) {
+  /** `id` as in Room.join(). */
+  join(code, name, address, id) {
     if (this.wrongCodes.isFull(address)) return { error: { code: 'TOO_FAST' } };
     const room = this.#find(code);
-    if (room) return this.#enter(room, () => room.join(name));
+    if (room) return this.#enter(room, () => room.join(name, { id }));
     this.wrongCodes.hit(address);
     return { error: { code: 'NO_ROOM' } };
   }

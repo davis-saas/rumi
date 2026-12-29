@@ -160,11 +160,17 @@ const Returning = ({ game }) => html`
     ${returningWords(game.view)}
   <//>`;
 
-const Leaving = ({ game }) => html`
-  <${Notice} title=${game.view.level ? 'Leaving the game' : `Leaving table ${game.view.code}`}
-    actions=${html`<${Button} onClick=${() => game.resume(game.view.code)}>Stay ${game.view.level ? 'in the game' : 'at the table'}<//>`}>
-    ${leavingWords(game.view)}
-  <//>`;
+function Leaving({ game }) {
+  const { code, level, line, waitingForHost } = game.view;
+  const unheard = waitingForHost || line !== 'up'; // nobody is there to take the seat back, and maybe nobody ever will be
+  return html`
+    <${Notice} title=${level ? 'Leaving the game' : `Leaving table ${code}`}
+      actions=${html`
+        <${Button} onClick=${() => game.resume(code)}>Stay ${level ? 'in the game' : 'at the table'}<//>
+        ${unheard && html`<${Button} onClick=${game.goHome}>Go to the start<//>`}`}>
+      ${leavingWords(game.view)}
+    <//>`;
+}
 
 const Closed = ({ game }) => html`
   <${Notice} title=${game.view.level ? 'Your game is gone' : `Table ${game.view.code} is closed`}

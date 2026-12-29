@@ -54,13 +54,22 @@ function CodeField({ value, onChange, describedBy, invalid }) {
     ${odd && html`<p class="hint">Codes have no vowels, no Y and no digits.</p>`}`;
 }
 
+/** The latest table with friends and the latest game against bots that can still be gone back to, the later one first. */
+function waysBack() {
+  const seats = Object.entries(memory.seats()).sort((a, b) => b[1].at - a[1].at);
+  const latest = seats.filter(([, { level }], i) => i === seats.findIndex(([, other]) => Boolean(other.level) === Boolean(level)));
+  return latest.map(([code, { level }]) => ({
+    code,
+    label: !level ? `Go back to table ${code}` : latest.length > 1 ? 'Go back to the bots' : 'Go back to your game',
+  }));
+}
+
 export function Home({ game }) {
   const { entering, error, code: startCode, online } = game.view;
   const [name, setName] = useState(memory.name);
   const [code, setCode] = useState(startCode);
   const nameField = useRef(null);
-  const lastSeat = memory.lastSeat();
-  const lastWasWithBots = Boolean(memory.seats()[lastSeat]?.level);
+  const back = waysBack();
 
   useEffect(() => setCode(startCode), [startCode]);
   useEffect(() => { if (startCode && !name) nameField.current.focus(); }, [startCode]);
@@ -106,7 +115,7 @@ export function Home({ game }) {
         <${Cup} player=${{ name: 'A', cup: 'butter' }} class="cup-3" />
         <div class="hero-words">
           <${Letters} text="RUMI" class="wordmark" />
-          <h1>Rummy with your friends.<br />One code, one table.</h1>
+          <h1>Rummy with friends,<br />or alone against bots.</h1>
         </div>
       </div>
       <form class="side home-form" onSubmit=${join} novalidate>
@@ -125,7 +134,11 @@ export function Home({ game }) {
           ${problem && html`<p class="problem" id="problem" role="alert">${problem}</p>`}
         </div>
         <div class="stack bottom">
-          ${lastSeat && html`<${Button} kind=${canJoin ? '' : 'gold'} class="tall" onClick=${() => game.resume(lastSeat)}>${lastWasWithBots ? 'Go back to your game' : `Go back to table ${lastSeat}`}<//>`}
+          ${back.length > 0 && html`
+            <div class=${back.length > 1 ? 'pair ways' : 'stack'}>
+              ${back.map((seat, i) => html`
+                <${Button} key=${seat.code} kind=${canJoin || i > 0 ? 'soft' : 'gold'} class="tall" onClick=${() => game.resume(seat.code)}>${seat.label}<//>`)}
+            </div>`}
           <button type="submit" class="button tall ${canJoin ? 'gold' : 'off'}" disabled=${Boolean(entering)}>
             <span>${entering === 'join' ? 'Finding the table' : 'Sit down'}</span>
           </button>
@@ -137,7 +150,7 @@ export function Home({ game }) {
               ${entering === 'bots' ? 'Setting the table' : 'Play with bots'}
             <//>
           </div>
-          ${online && html`<p class="hint">Your ${thisDevice()} runs the table, so keep Rumi open while you play.</p>`}
+          ${online && html`<p class="hint">If you start a table, your ${thisDevice()} runs it, so keep Rumi open while you play.</p>`}
         </div>
       </form>
     </main>`;

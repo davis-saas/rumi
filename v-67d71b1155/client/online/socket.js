@@ -7,12 +7,14 @@
 // Several conversations follow each other over one connection: a page that gets no answer hangs up and calls again. So
 // everything that is sent starts with the number of its conversation, and what comes late for an old one is left alone.
 //
-//   7+         a guest calls, and the host answers the same
+//   7+         a guest calls
+//   7+a,b,c    the host answers, and shows that he is the host: see proof.js. An older version of the page only says 7+
 //   7 {...}    a message, either way
 //   7-         hangs up, either way
 
 import { MessageBucket } from '../../table/limits.js';
 import { Peers } from './peers.js';
+import { proofOf } from './proof.js';
 
 const CONNECTING = 0;
 const OPEN = 1;
@@ -98,38 +100,63 @@ export class HostSocket extends Socket {
 
 let calls = 0;
 
-/** A guest's page at the table of a friend. Stays CONNECTING until the host answers, however long that takes. */
+/**
+ * A guest's page at the table of a friend. Stays CONNECTING until the host answers, however long that takes. `seat` is the
+ * one to go back to, { token, proves }, or null for somebody new. With `proves` only a host who shows that he knows the
+ * token is taken for the host.
+ */
 export class GuestSocket extends Socket {
   #peers;
+  #seat;
   #number = ++calls;
-  #host = null;
+  #called = new Set(); // links to everyone who says they are the host
+  #host = null; // the one who is
+  proves = false; // whether he has shown it
 
-  constructor(peers) {
+  constructor(peers, seat) {
     super();
     this.#peers = peers;
+    this.#seat = seat;
     this.call();
   }
 
-  /** Calls the host, if there is one and it hasn't been called yet. After a reload the old one may still seem to be there. */
+  /** Calls every host that hasn't been called yet. After a reload the old one may still seem to be there. */
   call() {
-    if (this.readyState !== CONNECTING || this.#host) return;
-    this.#host = this.#peers.links.at(-1) ?? null;
-    this.#host?.send(`${this.#number}+`);
+    if (this.readyState !== CONNECTING) return;
+    for (const link of this.#peers.links) {
+      if (this.#called.has(link)) continue;
+      this.#called.add(link);
+      link.send(`${this.#number}+`);
+    }
   }
 
   hear(link, frame) {
     const { number, kind, text } = read(frame);
-    if (link !== this.#host || number !== this.#number) return;
-    if (kind === '+') this.opened();
+    if (number !== this.#number || !this.#called.has(link)) return;
+    if (kind === '+') this.#answered(link, text);
     else if (kind === ' ') this.heard(text);
-    else this.ended();
+    else {
+      this.lose(link);
+      if (this.#called.size === 0) this.ended();
+    }
+  }
+
+  /** The first one who may be the host is the host. */
+  async #answered(link, proofs) {
+    // Somebody new has no secret yet. What a host says about the code only tells whether both see the same connection.
+    const proof = await proofOf(this.#seat?.token || this.#peers.code, link.channel).catch(() => null);
+    if (this.readyState !== CONNECTING || !this.#called.has(link)) return;
+    const proven = proofs.split(',').includes(proof);
+    if (this.#seat?.proves && !proven) return this.#peers.refuse(link, { outdated: !proofs });
+    this.#hangUp(link);
+    this.#host = link;
+    this.proves = proven;
+    this.opened();
   }
 
   lose(link) {
-    if (link !== this.#host) return;
-    this.#host = null;
-    if (this.readyState === CONNECTING) this.call();
-    else this.ended();
+    if (!this.#called.delete(link)) return;
+    if (link === this.#host) this.ended();
   }
 
   send(text) {
@@ -139,18 +166,26 @@ export class GuestSocket extends Socket {
   close() {
     if (this.readyState >= CLOSING) return;
     this.readyState = CLOSING;
-    this.#host?.send(`${this.#number}-`);
+    this.#hangUp();
     later(() => this.ended());
+  }
+
+  /** On everyone who was called, but for one. */
+  #hangUp(but = null) {
+    for (const link of this.#called) if (link !== but) link.send(`${this.#number}-`);
+    this.#called = new Set(but && [but]);
   }
 }
 
-/** The host's end of a conversation with a guest: a line for the Desk. */
+/** The host's end of a conversation with a guest: a line for the Desk. `secrets` as in openTable(). */
 class GuestLine {
-  constructor(link, number, desk) {
+  constructor(link, number, desk, secrets) {
     Object.assign(this, { link, number, desk });
     this.open = true;
     this.connection = desk.opened(this, { address: link.id });
-    link.send(`${number}+`);
+    Promise.all(secrets.map((secret) => proofOf(secret, link.channel)))
+      .catch(() => [])
+      .then((proofs) => { if (this.open) link.send(`${number}+${proofs}`); });
   }
 
   get unsent() { return this.link.unsent; }
@@ -175,12 +210,14 @@ class GuestLine {
 class Guest {
   #link;
   #desk;
+  #secrets;
   #line = null;
   #calls = new MessageBucket({ now: Date.now, ...CALLS });
 
-  constructor(link, desk) {
+  constructor(link, desk, secrets) {
     this.#link = link;
     this.#desk = desk;
+    this.#secrets = secrets;
   }
 
   hear(frame) {
@@ -195,23 +232,24 @@ class Guest {
   #answer(number) {
     if (this.#calls.take() !== 'ok') return this.#link.drop();
     this.#line?.end();
-    this.#line = new GuestLine(this.#link, number, this.#desk);
+    this.#line = new GuestLine(this.#link, number, this.#desk, this.#secrets());
   }
 
   gone() { this.#line?.end(); }
 }
 
 /**
- * The host opens table `code` to guests: every one of them gets a line to the Desk. `onStatus` as in peers.js.
+ * The host opens table `code` to guests: every one of them gets a line to the Desk. `tokens()` gives those of all seats,
+ * also of seats that are gone. `onStatus` as in peers.js.
  * close() on what comes back closes it to them. Messages sent just before still arrive.
  */
-export function openTable({ code, desk, onStatus }) {
+export function openTable({ code, desk, tokens, onStatus }) {
   const guests = new Map(); // link -> Guest
   return new Peers({
     code,
     role: 'host',
     onStatus,
-    onJoin: (link) => guests.set(link, new Guest(link, desk)),
+    onJoin: (link) => guests.set(link, new Guest(link, desk, () => [code, ...tokens()])),
     onText: (link, text) => guests.get(link)?.hear(text),
     onLeave: (link) => {
       guests.get(link).gone();
@@ -221,8 +259,9 @@ export function openTable({ code, desk, onStatus }) {
 }
 
 /**
- * A guest looks for table `code`, for as long as it takes. `openSocket()` is for createLine() in client/net.js: closing
- * such a socket ends a conversation and not the search. close() ends that. `retry()` and `onStatus` as in peers.js.
+ * A guest looks for table `code`, for as long as it takes. `openSocket(seat)` is for createLine() in client/net.js: closing
+ * such a socket ends a conversation and not the search. close() ends that. `seat` and `proves` as in GuestSocket, `retry()`
+ * and `onStatus` as in peers.js.
  */
 export function findTable({ code, onStatus }) {
   let socket = null;
@@ -236,7 +275,8 @@ export function findTable({ code, onStatus }) {
   });
   return {
     code,
-    openSocket: () => (socket = new GuestSocket(peers)),
+    openSocket: (seat) => (socket = new GuestSocket(peers, seat)),
+    get proves() { return socket?.proves ?? false; },
     retry: () => peers.retry(),
     close: () => peers.close(),
   };

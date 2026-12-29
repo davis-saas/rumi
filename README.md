@@ -18,8 +18,8 @@ Only give the code to people you want at the table: whoever has it can sit down.
 
 ## Play alone
 
-Type your name and press "Play with bots". Choose 1 to 5 bots, easy or hard, then deal. The game runs on your device alone and also goes on without
-internet once the page is open. Close the page to take a break: the game waits until you are back.
+Type your name and press "Play with bots". Choose 1 to 5 bots, easy, medium or hard, then deal. The game runs on your device alone and also goes on
+without internet once the page is open. Close the page to take a break: the game waits until you are back.
 
 ## A friend can't get in?
 

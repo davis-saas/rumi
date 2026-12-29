@@ -8,13 +8,22 @@
 
 import { TableClock } from '../../table/clock.js';
 import { Desk } from '../../table/desk.js';
+import { readMessage } from '../../table/messages.js';
 import { Rooms, keptFor } from '../../table/rooms.js';
 import { memory } from '../memory.js';
 import { Bots } from './bots.js';
 import { HostSocket, openTable } from './socket.js';
 
 const BOTS = 2; // at a new table, until the player chooses
+const BOTS_KEPT = 30 * 24 * 60 * 60 * 1000; // a game against them: its player is told that it waits
 const RELOADING = 1500; // ms. A page that is loaded again can hold on to its table for a moment
+
+/** Who comes back to a table that its host has closed since then. The place of a Desk, for openTable(). */
+const closedDesk = {
+  opened: (line) => line,
+  received: (line, text) => line.send(JSON.stringify({ t: 'error', code: readMessage(text)?.t === 'resume' ? 'HOST_LEFT' : 'NO_ROOM' })),
+  closed() {},
+};
 
 /** Resolves to whether this tab has the table now, until `signal` ends that. `onLost`: another tab took it away. */
 function claim(code, { takeOver, signal, onLost }) {
@@ -38,13 +47,14 @@ function claim(code, { takeOver, signal, onLost }) {
 
 /**
  * Runs table `code` as it was saved here, or without a code a new one. `takeOver`: also if another tab has it now.
- * `level` is for a game against bots: how well they play, 'easy' or 'hard'. Without it the table is for friends.
+ * `level` is for a game against bots: how well they play, 'easy', 'medium' or 'hard'. Without it the table is for friends.
  *
  * Resolves to { code, openSocket(), changeBots(), close() }, or to { error }: 'REPLACED' if another tab runs it, 'NO_ROOM'
  * if what was saved is gone or damaged. The first message has to be the host's own create or resume: once they sit, the
  * others can come. changeBots({ count, level }) is for between games, and changes what it is given.
  * `onStatus` as in peers.js. `onLost()`: another tab took the table over, and this one has stopped.
- * close() stops the table, and what was saved stays. When it closes for good, that is deleted.
+ * close() stops the table, and what was saved stays. When it closes for good, that is deleted, and this page tells friends
+ * who come back to it, until it goes to another table or is closed itself.
  */
 export async function hostTable({ code = null, takeOver = false, level = null, onStatus, onLost }) {
   const stop = new AbortController();
@@ -55,6 +65,7 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
   let room = null;
   let opened = false; // the host sits, so the others can come
   let peers = null;
+  let ended = null; // the table, once it is closed for good
 
   const clock = new TableClock({ onGap: () => rooms.announce() });
   const rooms = new Rooms({
@@ -70,6 +81,7 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
     onBroken: (broken, error) => desk.closeBroken(broken, error),
     onClosed(closed) {
       room = null;
+      ended = closed;
       bots?.close();
       memory.forgetTable(closed.code);
     },
@@ -81,7 +93,7 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
     opened = true;
     if (!code) claimed(room.code, false); // nobody else can know it yet
     if (!bots) {
-      peers = openTable({ code: room.code, desk, onStatus });
+      peers = openTable({ code: room.code, desk, tokens: () => room?.tokens ?? [], onStatus });
     } else if (!code) {
       room.changeSettings(room.hostId, { turnSeconds: 0 }); // nobody has to wait
       bots.seat(room, BOTS);
@@ -89,7 +101,7 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
   }
 
   function save() {
-    if (room) memory.saveTable(room.code, room.save(), Date.now() + keptFor(room));
+    if (room) memory.saveTable(room.code, room.save(), Date.now() + (bots ? BOTS_KEPT : keptFor(room)));
   }
 
   function close() {
@@ -101,6 +113,7 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
     rooms.closeAll();
     clock.stop();
     peers?.close();
+    if (peers && ended) openTable({ code: ended.code, desk: closedDesk, tokens: () => ended.tokens, onStatus() {} });
   }
 
   memory.sweepTables();

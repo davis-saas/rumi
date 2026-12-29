@@ -14,6 +14,7 @@ export const AWAY_TURN_AGAIN = 5_000; // instead of AWAY_TURN, once they have mi
 export const BLINK = 10_000; // away for less than this, somebody is dealt in all the same
 export const DEAL_WAIT = 60_000; // how long the automatic deal waits for a player who is away
 const EVENTS_KEPT = 8;
+const FREED_KEPT = 30; // tokens of seats that are gone. Who comes back to one is told so
 const UNSAVED = 1_000_000; // more states than can have been sent after the last one that was saved
 const SAVED_AS_IS = [
   'code', 'hostId', 'lastMember', 'phase', 'settings', 'match', 'roundNumber', 'turnNumber', 'result', 'events', 'lastEvent',
@@ -37,6 +38,7 @@ export class Room {
     Object.assign(this, { code, clock, makeToken, hosted, onChange, shuffle });
     this.members = new Map(); // id -> member, in join order
     this.lastMember = 0;
+    this.freed = []; // tokens of people who lost their seat or gave it up, the latest last
     this.hostId = null; // stays null on a server
     this.phase = 'lobby';
     this.settings = { turnSeconds: 60, rounds: 1, cloth: 'green' };
@@ -67,6 +69,7 @@ export class Room {
       heardAt: this.heardAt,
       occupiedAt: this.occupiedAt,
       members: [...this.members.values()],
+      freed: this.freed,
       round: this.round?.save() ?? null,
       turnClock: this.turnClock.save(),
       // Not autoDealAt: restored, nobody is here, and then there is none.
@@ -86,6 +89,7 @@ export class Room {
       version: saved.version + UNSAVED,
       heardAt: saved.heardAt + later,
       occupiedAt: saved.occupiedAt + later,
+      freed: saved.freed ?? [],
       round: saved.round && new Round(room.shuffle, saved.round),
     });
     for (const member of saved.members) {
@@ -98,8 +102,14 @@ export class Room {
 
   // ---- Seats
 
-  /** Returns { member } or { error }. `bot`: the page plays this one itself. Only a table for one player has bots. */
-  join(rawName, { bot = false } = {}) {
+  /**
+   * Returns { member } or { error }. `bot`: the page plays this one itself. Only a table for one player has bots.
+   * `id` is a secret that the page made up for this one time. If nobody tells it that it sits, it asks again with the same
+   * one, and that is no second friend.
+   */
+  join(rawName, { bot = false, id } = {}) {
+    const seated = id && [...this.members.values()].find((one) => one.joinId === id);
+    if (seated) return this.resume(seated.token);
     const name = cleanName(rawName);
     if (!name) return { error: refuse('BAD_NAME') };
     if (this.members.size >= MAX_PLAYERS && !this.#spareSeat()) return { error: refuse('ROOM_FULL') };
@@ -117,6 +127,7 @@ export class Room {
       score: 0,
       ready: false,
       ...(bot && { bot }),
+      ...(id && { joinId: id }),
     };
     if (!this.anyoneConnected) this.occupiedAt = this.clock.now();
     this.members.set(member.id, member);
@@ -124,6 +135,13 @@ export class Room {
     this.#log('joined', { playerId: member.id, name: member.name });
     this.#changed();
     return { member };
+  }
+
+  /** Seats a bot that left since the last game again, with all it had won. Between games. */
+  takeBack(bot) {
+    this.members.set(bot.id, bot);
+    if (this.result) this.round.order = this.result.order.filter((id) => this.members.has(id));
+    this.#changed();
   }
 
   /** Returns { member } or { error }. Resuming a seat that is still connected is fine: the caller drops the old socket. */
@@ -174,6 +192,11 @@ export class Room {
 
   get anyoneConnected() {
     return [...this.members.values()].some((member) => member.connected);
+  }
+
+  /** The secrets of all seats, also of those that are gone. Only the host and whoever sits or sat there know one. */
+  get tokens() {
+    return [...[...this.members.values()].map((member) => member.token), ...this.freed];
   }
 
   // ---- Between rounds
@@ -512,6 +535,7 @@ export class Room {
   /** `by` is who freed the seat, if somebody did. */
   #dropMember(member, by) {
     this.members.delete(member.id);
+    if (!member.bot) this.freed = [...this.freed, member.token].slice(-FREED_KEPT);
     this.#log('left', { name: member.name, ...(by && { by }) });
 
     if (this.phase === 'playing' && this.round.racks.has(member.id)) {
