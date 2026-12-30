@@ -4,6 +4,8 @@ Rummy with your friends, in the browser. 2 to 6 players, one table, a code of fo
 
 **Play: https://davis-saas.github.io/rumi/**
 
+Never played it? "How to play" on the first page shows it in five pictures.
+
 ## Start a table
 
 1. Open the link, type your name and press "Start a new table".

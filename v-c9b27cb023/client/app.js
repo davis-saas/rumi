@@ -2,8 +2,10 @@
 
 import { html, useEffect, useLayoutEffect, useState } from '../vendor/preact.js';
 import { requestLock, stayAwake, unlockSound } from './device.js';
+import { useTapsOn } from './guide.js';
 import { Home } from './home.js';
 import { Lobby } from './lobby.js';
+import { memory } from './memory.js';
 import { Over } from './over.js';
 import { Button, Letters, LineDown, Notices } from './parts.js';
 import { codeInAddress, online, startAddress } from './place.js';
@@ -35,9 +37,10 @@ export function App({ game }) {
   }, [place, Boolean(turn), state?.phase, state?.code, level]);
 
   useEffect(() => stayAwake(place === 'seated'), [place]);
+  const reading = ['guide', 'help'].includes(sheet?.name);
   useLayoutEffect(() => {
-    if (place !== 'returning') guardBack(playing ? () => openSheet((open) => (open ? null : { name: 'leave' })) : null);
-  }, [playing, place]);
+    if (place !== 'returning') guardBack(playing || reading ? () => openSheet((open) => (open || !playing ? null : { name: 'leave' })) : null);
+  }, [playing, reading, place]);
 
   useEffect(() => {
     const touched = () => { unlockSound(); requestLock(); };
@@ -46,6 +49,13 @@ export function App({ game }) {
   }, []);
 
   useEffect(() => { if (place !== 'seated') openSheet(null); }, [place]);
+
+  useTapsOn();
+
+  // For somebody new the guide opens by itself, once, while they wait. Never over a game they play in, nor over its result.
+  const waiting = place === 'seated' && ([Lobby, Watch].includes(screenFor(state))
+    || (state.phase === 'roundOver' && !state.result.order.includes(state.you)));
+  useEffect(() => { if (waiting && !memory.guideSeen()) openSheet((open) => open ?? { name: 'guide' }); }, [waiting]);
 
   // Online a second link opened in this tab only changes what is behind the #. It counts as opening that link.
   useEffect(() => {
@@ -64,13 +74,15 @@ export function App({ game }) {
   if (place === 'leaving') return html`<${Leaving} game=${game} />`;
   if (place === 'closed') return html`<${Closed} game=${game} />`;
   if (place === 'replaced') return html`<${Replaced} game=${game} />`;
-  if (place !== 'seated') return html`<${Home} game=${game} />`;
 
-  const Screen = screenFor(state);
   // The sheet comes first: Preact would move it when the screen changes, and a dialog that moves is no longer modal.
   // Its box is always there, or Preact would move the screen when a sheet closes, and the table would scroll to the top.
+  const sheets = html`<div class="sheets"><${Sheets} game=${game} sheet=${sheet} openSheet=${openSheet} /></div>`;
+  if (place !== 'seated') return html`${sheets}<${Home} game=${game} openSheet=${openSheet} />`;
+
+  const Screen = screenFor(state);
   return html`
-    <div class="sheets"><${Sheets} game=${game} sheet=${sheet} openSheet=${openSheet} /></div>
+    ${sheets}
     <${Screen} game=${game} openSheet=${openSheet} />
     ${(Screen === Lobby || Screen === Over) && html`<${Notices} game=${game} />`}
     ${lineWords(game.view)
@@ -79,14 +91,15 @@ export function App({ game }) {
 }
 
 const GUARD = 'playing';
-let asks = null; // what Back does during a game
+let asks = null; // what Back does during a game or over the guide
 let stepping = false; // our own step back is under way: the browser takes a moment for it
 let address = ''; // of this page when that step began
 
 const guard = () => { if (history.state !== GUARD) history.pushState(GUARD, ''); };
 
 /**
- * In a game the phone's Back asks first, because a swipe in from the edge of the screen is easily made with a tile.
+ * In a game the phone's Back asks first, because a swipe in from the edge of the screen is easily made with a tile. And
+ * it closes the guide, whose cards are swiped too.
  * An extra page in the browser's history takes the step back. With null for `ask` that page goes away again, also one
  * that was left behind when the page was loaded again while a game ended.
  */

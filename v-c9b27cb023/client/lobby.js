@@ -4,7 +4,7 @@ import { html } from '../vendor/preact.js';
 import { MAX_PLAYERS } from '../shared/rules.js';
 import { CLOTHS, ROUNDS } from '../shared/table.js';
 import { mayFallAsleep, sendInvite } from './device.js';
-import { Button, CopyButton, Cup, FreeSeat, Icon, Letters, QrCode, TellingButton, useTitle, useWide } from './parts.js';
+import { Button, CopyButton, Cup, FreeSeat, HowTo, Icon, Letters, QrCode, TellingButton, useTitle, useWide } from './parts.js';
 import { friendsHost, inviteLink } from './place.js';
 import { LEVELS, TURN_CHOICES, aloneWords, awayWords, count, deckWords, players, roundWords, stoppedWords } from './words.js';
 
@@ -101,6 +101,7 @@ function Stage({ state, openSheet, heading, title, note, back, children }) {
           : html`<h1 ref=${heading} tabindex="-1">${title}</h1>${note && html`<span class="taken">${note}</span>`}`}
         <button type="button" class="round" aria-label="Menu" onClick=${() => openSheet({ name: 'menu' })}><${Icon} name="menu" /></button>
       </header>
+      <${HowTo} openSheet=${openSheet} />
       <div class="seats">
         <div class="cloth-card">${children}</div>
         ${SEATS.map((spot, i) => html`

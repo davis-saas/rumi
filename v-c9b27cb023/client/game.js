@@ -12,7 +12,7 @@ import {
   isMyTurn, layReady, laySets, mainAction, moveTiles, playedTiles, putBack, readyPlan, sameSets, syncTurn, undo,
 } from './turn.js';
 import { createWay } from './way.js';
-import { REFUSED, activityText, errorText, eventText, players } from './words.js';
+import { LEVELS, REFUSED, activityText, errorText, eventText, players } from './words.js';
 
 const HOME = {
   place: 'home', // 'home' | 'returning' | 'seated' | 'leaving' | 'closed' | 'replaced'
@@ -27,7 +27,7 @@ const HOME = {
   armed: false, // lay the ready sets when my turn starts
   busy: false, // end or draw sent, waiting for the answer
   activity: '',
-  level: null, // how well the bots play, 'easy' or 'hard', if I play against bots. Then this browser runs the table
+  level: null, // how well the bots play, one of LEVELS in words.js, if I play against bots. Then this browser runs the table
   // Online a friend's browser runs the table. At home these never change, but for a game against bots.
   hosting: false, // it is this one
   hostName: null, // whose it is, as far as I know
@@ -402,7 +402,8 @@ export function createGame() {
       const held = memory.seats()[code];
       // The table was on this device, and is closed: from another tab, where I played on.
       if (!held && view.hosting) return lostSeat({ place: 'closed', code, level: view.level });
-      const { hosting = false, hostName = null, level = null } = held ?? {};
+      const { hosting = false, hostName = null, level: kept = null } = held ?? {};
+      const level = kept && (LEVELS[kept] ? kept : 'easy'); // another version of this page may know others
       const takeOver = view.place === 'replaced'; // "Play here instead"
       asked = null;
       sitDownAs = null;

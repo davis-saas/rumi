@@ -111,7 +111,7 @@ const TURN_NAMES = { 30: ['30 s', '30 seconds'], 60: ['60 s', '60 seconds'], 120
 export const TURN_CHOICES = TURN_SECONDS.map((seconds) => ({ value: seconds, short: TURN_NAMES[seconds][0], long: TURN_NAMES[seconds][1] }));
 export const turnWords = (seconds) => TURN_NAMES[seconds][1];
 
-export const LEVELS = { easy: 'Easy', hard: 'Hard' }; // how well bots play
+export const LEVELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }; // how well bots play
 
 /** "Game 2 of 4" */
 export const gameWords = ({ game, games }) => `Game ${game} of ${games}`;

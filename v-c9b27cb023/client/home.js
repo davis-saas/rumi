@@ -4,7 +4,7 @@ import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/pr
 import { MAX_NAME } from '../shared/table.js';
 import { thisDevice } from './device.js';
 import { memory } from './memory.js';
-import { Button, Cup, Letters } from './parts.js';
+import { Button, Cup, HowTo, Letters } from './parts.js';
 import { readCode } from './place.js';
 
 /** Four boxes on screen, one real text field underneath, so typing, pasting and deleting just work. */
@@ -64,7 +64,7 @@ function waysBack() {
   }));
 }
 
-export function Home({ game }) {
+export function Home({ game, openSheet }) {
   const { entering, error, code: startCode, online } = game.view;
   const [name, setName] = useState(memory.name);
   const [code, setCode] = useState(startCode);
@@ -113,6 +113,7 @@ export function Home({ game }) {
         <${Cup} player=${{ name: 'M', cup: 'coral' }} class="cup-1" />
         <${Cup} player=${{ name: 'T', cup: 'sky' }} class="cup-2" />
         <${Cup} player=${{ name: 'A', cup: 'butter' }} class="cup-3" />
+        <${HowTo} openSheet=${openSheet} />
         <div class="hero-words">
           <${Letters} text="RUMI" class="wordmark" />
           <h1>Rummy with friends,<br />or alone against bots.</h1>

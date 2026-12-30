@@ -142,7 +142,7 @@ class Bot {
   }
 }
 
-/** All bots of one table. `level` is 'easy' or 'hard', and can be changed at any time. */
+/** All bots of one table. `level` is 'easy', 'medium' or 'hard', and can be changed at any time. */
 export class Bots {
   #seated = new Map(); // member id -> Bot
   #sentAway = { since: 0, bots: [] }; // the members that had to go since this game, in the order they sat

@@ -264,6 +264,7 @@ export class Search {
     const { score, levels, counts, floor, seen, start } = this;
     const rest = counts.mine - seen;
     levels.fill(0);
+    let ways = 0;
     for (let way = start; way < this.end; way++) {
       const laid = this.#laid(way);
       const jokers = Math.max(0, jokersLaid(this.open[way]) - counts.tableJokers);
@@ -274,10 +275,11 @@ export class Search {
       const moved = -this.value[way] & (POINT - 1);
       score[way] = Math.max(0, LEVELS / 2 + 2 * laid - 2 * unfinished(this.open[way]) - 3 * jokers - moved);
       levels[score[way]]++;
+      ways++;
     }
 
     let room = Math.min(WIDTH, (2 * WIDTH) / counts.jokers); // every joker makes more of each way
-    let level = LEVELS - 1;
+    let level = ways > room ? LEVELS - 1 : 0; // nobody has to go if there is room for all
     for (; level > 0 && levels[level] <= room; level--) room -= levels[level];
     let end = start;
     for (let way = start; way < this.end; way++) {

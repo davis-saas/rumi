@@ -37,6 +37,7 @@ function codesOf(name) {
 }
 
 const isText = (value) => typeof value === 'string';
+let guideSeen = false; // since this page was loaded, for a browser that keeps nothing
 
 export const memory = {
   name() {
@@ -47,6 +48,13 @@ export const memory = {
 
   soundOn: () => read('sound', true),
   saveSound: (on) => write('sound', on),
+
+  /** Whether the guide has been open on this device. Until then it opens by itself. */
+  guideSeen: () => guideSeen || read('guide', false) === true,
+  saveGuideSeen() {
+    guideSeen = true;
+    write('guide', true);
+  },
 
   /**
    * Seats are kept per table, so a reload finds the right one even with two tables open: { token, hosting, hostName, at }.

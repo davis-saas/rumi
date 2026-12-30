@@ -99,6 +99,9 @@ export const Button = ({ kind = 'soft', icon, class: extra = '', children, ...re
     ${children !== undefined && html`<span>${children}</span>`}
   </button>`;
 
+/** Opens the guide, in the corner of the pages where people wait. */
+export const HowTo = ({ openSheet }) => html`<${Button} icon="help" class="how-to" onClick=${() => openSheet({ name: 'guide' })}>How to play<//>`;
+
 /** A button that briefly says it worked. `action` resolves to the words to show, or nothing. */
 export function TellingButton({ action, children, ...rest }) {
   const [told, setTold] = useState(null);

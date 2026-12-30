@@ -47,7 +47,7 @@ function claim(code, { takeOver, signal, onLost }) {
 
 /**
  * Runs table `code` as it was saved here, or without a code a new one. `takeOver`: also if another tab has it now.
- * `level` is for a game against bots: how well they play, 'easy' or 'hard'. Without it the table is for friends.
+ * `level` is for a game against bots: how well they play, 'easy', 'medium' or 'hard'. Without it the table is for friends.
  *
  * Resolves to { code, openSocket(), changeBots(), close() }, or to { error }: 'REPLACED' if another tab runs it, 'NO_ROOM'
  * if what was saved is gone or damaged. The first message has to be the host's own create or resume: once they sit, the

@@ -1,6 +1,7 @@
-// The small sheets that slide over the game: menu, how to play, the QR code, leaving, and a friend who is away.
+// The small sheets that slide over the page: menu, how to play, all the rules, the QR code, leaving, and a friend who is away.
 
 import { html, useLayoutEffect, useRef } from '../vendor/preact.js';
+import { Cards } from './guide.js';
 import { GameSettings, HowToJoin, Swatches } from './lobby.js';
 import { Button, CopyButton, Cup, Icon, Letters, LineDown, QrCode, Tile, useClock } from './parts.js';
 import { friendsHost, inviteLink } from './place.js';
@@ -8,15 +9,20 @@ import { LEVELS, count, lineWords, players, turnWords, whenFreeWords } from './w
 
 const LICENCES = new URL('licenses.txt', import.meta.url).href; // next to this file, wherever the page is
 
-/** What a sheet must not hide: the line is lost, or my turn has begun. */
+const NEWS = { playing: 'The game has started', roundOver: 'The game is over' };
+
+/** What a sheet must not hide: the line is lost, my turn has begun, or a game has begun or ended since the sheet opened. */
 function Meanwhile({ game, onClose }) {
-  const { turn, state } = game.view;
+  const { turn, state, place } = game.view;
   const clock = useClock(turn && state.turn, game.view);
+  const before = useRef(state?.phase);
+  if (place !== 'seated') return null; // on the start page nothing goes on
   if (lineWords(game.view)) return html`<${LineDown} game=${game} />`;
-  return turn && html`<button type="button" class="line-down my-turn" onClick=${onClose}>Your turn${clock && `, ${clock.text}`}</button>`;
+  const news = turn ? `Your turn${clock ? `, ${clock.text}` : ''}` : state.phase !== before.current && NEWS[state.phase];
+  return news && html`<button type="button" class="line-down my-turn" onClick=${onClose}>${news}</button>`;
 }
 
-function Sheet({ game, title, onClose, children }) {
+function Sheet({ game, title, class: extra = '', onClose, children }) {
   const dialog = useRef(null);
   const pressed = useRef(null); // marking words can end beside the sheet, and that is no wish to close it
   useLayoutEffect(() => {
@@ -24,7 +30,7 @@ function Sheet({ game, title, onClose, children }) {
     return () => dialog.current?.close();
   }, []);
   return html`
-    <dialog ref=${dialog} class="sheet" aria-labelledby="sheet-title" onCancel=${(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref=${dialog} class="sheet ${extra}" aria-labelledby="sheet-title" onCancel=${(e) => { e.preventDefault(); onClose(); }}
       onPointerDown=${(e) => { pressed.current = e.target; }}
       onClick=${(e) => { if (e.target === dialog.current && pressed.current === dialog.current) onClose(); }}>
       <${Meanwhile} game=${game} onClose=${onClose} />
@@ -40,7 +46,8 @@ export function Sheets({ game, sheet, openSheet }) {
   const close = () => openSheet(null);
   switch (sheet?.name) {
     case 'menu': return html`<${Menu} key="menu" game=${game} close=${close} openSheet=${openSheet} />`;
-    case 'help': return html`<${HowToPlay} key="help" game=${game} close=${close} />`;
+    case 'guide': return html`<${Guide} key="guide" game=${game} close=${close} openSheet=${openSheet} />`;
+    case 'help': return html`<${AllTheRules} key="help" game=${game} close=${close} />`;
     case 'invite': return html`<${Invite} key="invite" game=${game} close=${close} />`;
     case 'again': return html`<${Again} key="again" game=${game} close=${close} />`;
     case 'leave': return html`<${Leave} key="leave" game=${game} close=${close} />`;
@@ -86,7 +93,7 @@ function Menu({ game, close, openSheet }) {
     <${Sheet} game=${game} title=${level ? 'Menu' : `Table ${state.code}`} onClose=${close}>
       <div class="stack">
         ${!level && html`<${CopyButton} text=${inviteLink(state.code, address)} done="Link copied">Copy the invite link<//>`}
-        <${Button} icon="help" onClick=${() => openSheet({ name: 'help' })}>How to play<//>
+        <${Button} icon="help" onClick=${() => openSheet({ name: 'guide' })}>How to play<//>
         <${Button} icon=${sound ? 'sound' : 'mute'} aria-pressed=${sound ? 'true' : 'false'} onClick=${() => game.setSound(!sound)}>
           ${sound ? 'Sound is on' : 'Sound is off'}<//>
         <div class="rows">
@@ -154,6 +161,9 @@ function Away({ game, id, close }) {
     <//>`;
 }
 
+const Guide = ({ game, close, openSheet }) => html`
+  <${Sheet} game=${game} title="How to play" class="guide" onClose=${close}><${Cards} close=${close} openSheet=${openSheet} /><//>`;
+
 /** Tiles laid out as an example; `|` leaves a space between two sets. */
 const Example = ({ tiles, label }) => html`
   <div class="example" role="img" aria-label=${label}>
@@ -161,11 +171,11 @@ const Example = ({ tiles, label }) => html`
   </div>`;
 
 // docs/RULES.md for players: all of it but what the screens say themselves when someone joins, leaves or drops out.
-function HowToPlay({ game, close }) {
+function AllTheRules({ game, close }) {
   const { online, level } = game.view;
   const withBots = level !== null;
   return html`
-    <${Sheet} game=${game} title="How to play" onClose=${close}>
+    <${Sheet} game=${game} title="All the rules" class="rules" onClose=${close}>
       <div class="how">
         <p>Be the first to empty your rack. You do that by laying tiles on the table in sets.</p>
 
