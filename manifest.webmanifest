@@ -1,7 +1,8 @@
 {
   "name": "Rumi",
+  "lang": "lv",
   "short_name": "Rumi",
-  "description": "Rummy with your friends, or alone against bots. One code, one table.",
+  "description": "Galda spēle ar draugiem vai botiem. Viens kods, viens galds.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
