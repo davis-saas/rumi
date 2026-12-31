@@ -4597,6 +4597,7 @@ export {
   joinRoom2 as joinTorrent,
   defaultRelayUrls as nostrRelayUrls,
   getRelaySockets as nostrSockets,
+  schnorr,
   selfId,
   getRelaySockets2 as torrentSockets,
   defaultRelayUrls2 as torrentTrackerUrls

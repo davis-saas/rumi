@@ -209,6 +209,7 @@ function AllTheRules({ game, close }) {
         <ul>
           <li>${rules.screenMove}</li>
           <li>${rules.screenReady}</li>
+          <li>${rules.screenMarks}</li>
           ${!withBots && html`<li>${rules.screenFriends}</li>`}
         </ul>
 

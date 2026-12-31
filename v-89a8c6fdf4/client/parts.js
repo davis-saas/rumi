@@ -18,12 +18,16 @@ export const cupColor = (cup) => CUP[cup] ?? CUP.bone;
 
 const Pip = ({ color }) => html`<svg class="pip" viewBox="0 0 10 10" aria-hidden="true"><path d=${PIP[color]} /></svg>`;
 
+/** A fool in a cap of the tile colours. */
 const JokerFace = () => html`
   <svg class="joker" viewBox="0 0 24 24" aria-hidden="true">
-    <g class="ink-r" transform="translate(1 1)"><path d=${PIP.r} /></g>
-    <g class="ink-b" transform="translate(13 1)"><path d=${PIP.b} /></g>
-    <g class="ink-k" transform="translate(1 13)"><path d=${PIP.k} /></g>
-    <g class="ink-o" transform="translate(13 13)"><path d=${PIP.o} /></g>
+    <path class="ink-r" d="M12 13H5.2C5.3 9.7 4.5 8.3 2.2 8 2.4 4 5.4 2.1 8.2 3.1 10.7 4 12 7.3 12 13z" />
+    <path class="ink-b" d="M12 13h6.8c-.1-3.3.7-4.7 3-5-.2-4-3.2-5.9-6-4.9C13.3 4 12 7.3 12 13z" />
+    <path class="ink-o" d="M8 13c.3-4.6 1.9-8.2 4-11.5 2.1 3.3 3.7 6.9 4 11.5z" />
+    <path class="ink-k" d="M2.5 7.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6zM21.5 7.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6zM12 .1a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6z" />
+    <path class="line" d="M5.4 13.6h13.2v2.2a6.6 6.6 0 0 1-13.2 0z" />
+    <path class="ink-k" d="M9.5 15.2a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 1 0 0-2.2zM14.5 15.2a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 1 0 0-2.2z" />
+    <path class="line smile" d="M9.5 18.9c1.5 1.2 3.5 1.2 5 0" />
   </svg>`;
 
 function face(id) {
@@ -144,8 +148,8 @@ export function Notices({ game }) {
   const { notices, state, level, turn } = game.view;
   const listening = useSettled(true, 100); // words that come together with the place for them are not read out
   const current = listening && notices[0];
-  // Bots think for a second at least. What the last one did is gone by then, so that one can read what this one does.
-  const quick = level && !turn ? 900 : notices.length > 1 ? 1100 : 2800;
+  // Bots think for 2.5 s at least. What the last one did is gone by then, so that one can read what this one does.
+  const quick = level && !turn ? 2200 : notices.length > 1 ? 1100 : 2800;
   const time = current?.tone === 'no' ? 2800 : quick;
   useEffect(() => {
     if (!current) return undefined;

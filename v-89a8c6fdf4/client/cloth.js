@@ -5,8 +5,7 @@ import { analyzeSet, parseTile } from '../shared/rules.js';
 import { t } from './language.js';
 import { noteWidth, places, scrollFor, setTile, tileHeight } from './layout.js';
 import { Icon, Tile, TileButton } from './parts.js';
-import { sameSets, unfinishedNote } from './turn.js';
-import { players } from './words.js';
+import { unfinishedNote } from './turn.js';
 
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -77,20 +76,6 @@ export function MoreTable({ scroller, sets }) {
     area.scrollTo({ top: atEnd ? 0 : area.scrollTop + area.clientHeight * 0.7, behavior: still.matches ? 'auto' : 'smooth' });
   };
   return html`<button type="button" class="more ${atEnd ? 'up' : ''}" aria-label=${atEnd ? t.play.toTop : t.play.more} onClick=${go}><${Icon} name="back" /></button>`;
-}
-
-/**
- * The ring in a friend's colour around the tiles they have put down: live, and after their turn until the next player
- * changes something. Returns ring(id) for <TableSets>.
- */
-export function friendRing(state) {
-  const { board, draft, laid, laidBy, turn, you } = state;
-  const changing = turn.playerId !== you && draft !== null && !sameSets(draft, board); // my own draft may still be on its way
-  const before = new Set(board.flatMap((set) => set.tiles));
-  const down = new Set(laid);
-  const friend = players.get(state, changing ? turn.playerId : laidBy);
-  if (!friend || friend.id === you) return () => '';
-  return (id) => ((changing ? !before.has(id) : down.has(id)) ? `theirs cup-${friend.cup}` : '');
 }
 
 function setLabel(tiles, fits) {

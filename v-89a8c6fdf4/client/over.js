@@ -4,7 +4,7 @@ import { html, useLayoutEffect, useRef, useState } from '../vendor/preact.js';
 import { sortByColor } from '../shared/rules.js';
 import { t } from './language.js';
 import { Button, Cup, Icon, Tile, useClock, useMedia, useSettled, useSize, useTitle } from './parts.js';
-import { awayWords, gameWords, nextGame, pileRanOutWords, players, signed } from './words.js';
+import { awayWords, gameWords, jokerPlaces, nextGame, pileRanOutWords, players, signed } from './words.js';
 
 const STRAY = [['r9-0', 'a'], ['k4-0', 'b'], ['b12-0', 'c'], ['o5-0', 'd']]; // tiles lying about, for looks
 
@@ -199,6 +199,7 @@ export function Over({ game, openSheet }) {
           <span aria-hidden="true">${t.over.thisGame}</span><span aria-hidden="true">${t.over.totalPoints}</span><span aria-hidden="true">${t.over.gamesWon}</span></div>
         <ul class="scores" ref=${scores}>
           ${rows.map((row) => html`<${Row} key=${row.id} row=${row} state=${state} room=${room} roomy=${large && (tall || rows.length < 5)} openSheet=${openSheet} />`)}
+          <li class="jokers"><${Tile} id="J" aria-hidden="true" />${t.over.jokers(jokerPlaces(state))}</li>
         </ul>
         <${level ? NextWithBots : NextWithFriends} game=${game} openSheet=${openSheet} />
       </div>

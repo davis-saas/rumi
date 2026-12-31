@@ -18,6 +18,12 @@ const COLOR = { r: 'red', b: 'blue', k: 'black', o: 'orange' };
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const tiles = (n) => count(n, 'tile');
+const someJokers = (n) => (n === 1 ? 'a joker' : `${n} jokers`);
+/** "a joker and 2 tiles" for 3 tiles. The joker comes first: a long line loses its end on a small phone. */
+const tilesWith = (n, jokers = 0) => {
+  if (jokers === 0) return tiles(n);
+  return n > jokers ? `${someJokers(jokers)} and ${tiles(n - jokers)}` : someJokers(jokers);
+};
 const points = (n) => count(n, 'point');
 const oneOrMore = (n) => (n === 1 ? 'a tile' : tiles(n));
 
@@ -252,7 +258,7 @@ export const en = {
     turn: (name) => `${name}’s turn`,
     away: (name) => `${name} is away. Waiting a moment.`,
     adding: (name, tile) => `${name} is adding ${aTile(tile)}`,
-    laying: (name, n) => `${name} is laying down ${tiles(n)}`,
+    laying: (name, n, jokers) => `${name} is laying down ${tilesWith(n, jokers)}`,
     takingBack: (name) => `${name} is taking tiles back`,
     moving: (name) => `${name} is moving tiles`,
   },
@@ -277,14 +283,14 @@ export const en = {
     starts: (who, num) => (who === null
       ? `You drew the highest tile, ${num}, and start`
       : `${who} drew the highest tile, ${num}, and starts`),
-    firstMove: (name) => `${name} made a first move`,
-    played: (name, n) => `${name} played ${tiles(n)}`,
+    firstMove: (name, jokers = 0) => `${name} made a first move${jokers === 0 ? '' : ` with ${someJokers(jokers)}`}`,
+    played: (name, n, jokers) => `${name} played ${tilesWith(n, jokers)}`,
     drew: (name, n) => `${name} drew ${oneOrMore(n)}`,
     youDrew: (tile) => `You drew ${aTile(tile)}`,
     youDrewOne: 'You drew a tile',
     passed: (who) => `${who ?? 'You'} passed`,
     timeStay: 'Time ran out. Your tiles stay on the table.',
-    timePlayed: (name, n) => `Time ran out. ${name} played ${tiles(n)}.`,
+    timePlayed: (name, n, jokers) => `Time ran out. ${name} played ${tilesWith(n, jokers)}.`,
     timePassed: (who) => `Time ran out. ${who ?? 'You'} passed.`,
     timeBackPassed: 'Time ran out. The table is as it was. The pile is empty, so you passed.',
     timeBackDrew: (n) => `Time ran out. The table is as it was, and you drew ${tiles(n)}.`,
@@ -428,6 +434,10 @@ export const en = {
     joinsNow: 'Joins now, starts at 0',
     satOut: 'Sat this game out',
     noTiles: 'No tiles',
+    /** Under the scores: where the jokers were in the end. */
+    jokers: ({ table, racks, pile }) => (table + racks === 0
+      ? `${pile === 2 ? 'Both' : `All ${pile}`} jokers stayed in the pile`
+      : `Jokers: ${[[table, 'on the table'], [racks, racks === 1 ? 'on a rack' : 'on racks'], [pile, 'in the pile']].filter(([n]) => n > 0).map(([n, where]) => `${n}\u00a0${where}`).join(', ')}`),
     tiles, // a button that shows them
 
     allLeft: (code) => `Everyone else has left. Friends can join with the code ${code}.`,
@@ -545,6 +555,7 @@ export const en = {
     screen: 'On this screen',
     screenMove: 'To move a tile, drag it. Or tap it, and then tap where it goes.',
     screenReady: 'A gold line around tiles on your rack marks a set that is ready to play.',
+    screenMarks: 'Tiles that the others have played since your last turn are in the colour of their cup. A dashed line shows a tile that was on the table before and was only moved.',
     screenFriends: 'Your friends see a tile as soon as it lies on the table.',
 
     sets: 'Sets',

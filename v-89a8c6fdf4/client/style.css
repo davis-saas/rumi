@@ -86,24 +86,29 @@ strong { font-weight: 700; }
 .sets .tile, .rack .tile, .lifted .tile, .set .tile { --tw: inherit; }
 .num { font: 800 calc(var(--tw) * .64)/.95 var(--display); letter-spacing: -.03em; }
 .pip { width: calc(var(--tw) * .27); height: calc(var(--tw) * .27); fill: currentColor; }
-.joker { width: calc(var(--tw) * .72); height: calc(var(--tw) * .72); }
+.joker { width: calc(var(--tw) * .92); height: calc(var(--tw) * .92); }
+.joker .line { fill: none; stroke: #17181C; stroke-width: 1.8; }
+.joker .smile { stroke-width: 1.4; stroke-linecap: round; }
 .ink-r { color: #B81D18; fill: #B81D18; }
 .ink-b { color: #1D56C9; fill: #1D56C9; }
 .ink-k { color: #17181C; fill: #17181C; }
 .ink-o { color: #C77700; fill: #C77700; }
 button.tile:focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: inset 0 calc(var(--th) * -.06) 0 var(--edge), 0 0 0 3px #071F1B; z-index: 3; }
-.cup-coral { --cup: #EF6A4E; }
-.cup-sky { --cup: #6CC0EE; }
-.cup-butter { --cup: #F4D35E; }
-.cup-bone { --cup: #F1EFE6; }
-.cup-mint { --cup: #8FD6A8; }
-.cup-lilac { --cup: #C3A6EA; }
+/* --mark and --tint: the same colour, brighter, for what this friend did on the table */
+.cup-coral { --cup: #EF6A4E; --mark: #FF6A45; --tint: #FFD9CE; }
+.cup-sky { --cup: #6CC0EE; --mark: #3DB8FF; --tint: #C9EAFF; }
+.cup-butter { --cup: #F4D35E; --mark: #FFD21F; --tint: #FFF0A3; }
+.cup-bone { --cup: #F1EFE6; --mark: #FFFFFF; --tint: #E4E0D2; }
+.cup-mint { --cup: #8FD6A8; --mark: #4FE38A; --tint: #CFF7DD; }
+.cup-lilac { --cup: #C3A6EA; --mark: #BD8BFF; --tint: #E9DAFF; }
 .tile.placed, .tile.theirs { z-index: 1; }
 .tile.placed { outline: 2.5px solid var(--gold); }
 .tile.adrift { z-index: 1; outline: 3px solid var(--coral); animation: hop .5s .2s ease-out; }
 @keyframes hop { 30% { translate: 0 -8px; } 60% { translate: 0 0; } 80% { translate: 0 -3px; } }
-.tile.theirs { outline: 3px solid var(--cup); }
-.tile.theirs.cup-bone { outline-offset: 1.5px; } /* white on white without a line of cloth between them */
+.tile.theirs:not(.selected) { --face: var(--tint); --edge: var(--mark); outline: 3.5px solid var(--mark); }
+.tile.theirs.ink-o, .tile.theirs .ink-o { color: #B56B00; fill: #B56B00; } /* darker, for the contrast on a tint */
+.tile.theirs.cup-bone:not(.selected) { outline-offset: 1.5px; } /* white on white without a line of cloth between them */
+.tile.theirs.moved:not(.selected) { outline-style: dashed; } /* it was on the table before, in another set */
 
 .letters { display: inline-flex; }
 .letters .tile { --th: calc(var(--tw) * 1.33); }
@@ -407,6 +412,8 @@ button.who { padding: 0; border: 0; background: none; text-align: left; }
 .wins { text-align: right; font: 800 22px/1 var(--display); font-variant-numeric: tabular-nums; }
 .best .wins { color: var(--gold); }
 .score.mine { position: sticky; top: 0; bottom: 0; z-index: 1; background: var(--deep); box-shadow: 0 6px 0 var(--deep); } /* my own line is always in view */
+.over .jokers { display: flex; align-items: center; gap: 8px; padding-top: 12px; font: 600 14px/1.2 var(--text); color: var(--quiet); }
+.over .jokers .tile { --tw: 20px; }
 .over .bottom { flex: none; padding-top: 14px; }
 /* The scores scroll by themselves, so the buttons stay in reach. */
 .over { overflow: hidden; }

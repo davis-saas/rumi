@@ -1,5 +1,5 @@
-// The connection between the browsers at one table. They find each other through public relays and then talk directly.
-// The host talks to every guest, guests only to the host.
+// The connection between the browsers at one table. They find each other through public relays and then talk directly, or
+// over the relays if their networks don't let them: see detour.js. The host talks to every guest, guests only to the host.
 //
 // Trystero does the finding and connecting. What it needs help with:
 //   - A page keeps its name there for life, so a guest who comes back has the same one. Every time two pages connect they get
@@ -7,9 +7,10 @@
 //   - A phone that slept, or changed networks, has connections that look alive and are not. Then everything starts over.
 
 import {
-  ALONE_AT_MOST, ALONE_FOR, APP, FALLBACK, FALLBACK_AFTER, GREETING_WITHIN, ICE_SERVERS, LARGEST_MESSAGE, MAX_PEERS,
-  NOT_SOONER, PROTOCOL, RELAYS, SLEPT, UNREACHABLE_AFTER,
+  ALONE_AT_MOST, ALONE_FOR, APP, FALLBACK, FALLBACK_AFTER, GREETING_WITHIN, HEAD_START, ICE_SERVERS, LARGEST_MESSAGE,
+  MAX_PEERS, NOT_SOONER, PROTOCOL, RELAYS, ROUND_AFTER, SLEPT, UNREACHABLE_AFTER,
 } from './config.js';
+import { Detour } from './detour.js';
 import { channelOf } from './proof.js';
 import { RelaySocket } from './relay.js';
 
@@ -22,7 +23,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let current = null; // a page is at one table at a time
 let leaving = Promise.resolve(); // Trystero gives back the old room to whoever enters it again before it is left
 
-/** One connection to another page, from its beginning to its end. */
+/** One direct connection to another page, from its beginning to its end. */
 class Link {
   #connection;
   #action;
@@ -60,7 +61,8 @@ const isOpen = (socket) => socket.readyState === WebSocket.OPEN;
  * Connects this page to the others at table `code`, as its 'host' or as a 'guest', and does so again by itself whenever
  * that is needed, until close(). A page has one of these at a time: a new one closes the one before.
  *
- *   onJoin(link)        a guest is here, or for a guest the host. link.send(text), link.unsent, link.drop(), link.id
+ *   onJoin(link)        a guest is here, or for a guest the host. link.send(text), link.unsent, link.drop(), link.id, and
+ *                       link.round if what they say goes over the relays
  *   onLeave(link)       and gone again. Once for every link, also when this page is the one that leaves.
  *   onText(link, text)  they said something. Can be anything: the page on the other side may not be ours.
  *   onStatus(status)    at the start and at every change, until close():
@@ -81,6 +83,9 @@ export class Peers {
   #beat = setInterval(() => this.#check(), BEAT);
   #fallback = null;
   #trystero = null;
+  #detour = null;
+  #detourTimer = null;
+  #round = false; // for a guest: only the way round led to the host the last time
 
   constructor({ code, role, onJoin, onLeave, onText, onStatus }) {
     Object.assign(this, { code, role, onJoin, onLeave, onText, onStatus });
@@ -113,7 +118,8 @@ export class Peers {
    * `outdated`: it may be the host, with an older version of the page, which can't show it.
    */
   refuse(link, { outdated }) {
-    this.#gone(link);
+    if (link.round) link.end({ refused: true });
+    else this.#gone(link);
     if (outdated) this.#tell({ outdated: 'friend' });
   }
 
@@ -135,10 +141,11 @@ export class Peers {
 
   #check() {
     const now = Date.now();
-    const slept = now - this.#beatAt > SLEPT;
+    // In a hidden page a minute can pass from one time to the next. Whoever still hears the others then was not asleep.
+    const slept = now - this.#beatAt > SLEPT && !this.links.some((link) => link.fresh);
     this.#beatAt = now;
     for (const link of [...this.links]) if (link.broken) this.#gone(link); // the browser doesn't always say so
-    if (slept || this.#relays.some(isOpen)) this.#metAt = now;
+    if (slept || this.#relays.some(isOpen) || this.#detour?.open) this.#metAt = now;
     this.#tell({ unreachable: now - this.#metAt > UNREACHABLE_AFTER });
     if (this.#renewing) return;
     const alone = !this.status.hostHere && now - this.#aloneSince > this.#patience;
@@ -172,11 +179,37 @@ export class Peers {
     if (!trystero) return;
     this.#trystero = trystero;
     this.#join(trystero.joinNostr, RELAYS);
+    this.#planDetour();
     if (FALLBACK.length === 0) return;
     // The host is on both, for guests who only get through to one of them.
     this.#fallback = setTimeout(() => {
       if (this.role === 'host' || this.links.length === 0) this.#join(trystero.joinTorrent, FALLBACK);
     }, FALLBACK_AFTER);
+  }
+
+  /** The host always listens there. A guest goes the way round only if the direct one doesn't lead anywhere soon. */
+  #planDetour() {
+    clearTimeout(this.#detourTimer);
+    if (this.#detour) return;
+    this.#detourTimer = setTimeout(() => {
+      if (this.role === 'guest' && this.links.some((link) => link.isHost)) return;
+      const mine = new Detour({
+        code: this.code,
+        role: this.role,
+        relays: RELAYS,
+        schnorr: this.#trystero.schnorr,
+        protocol: PROTOCOL,
+        largest: this.role === 'host' ? LARGEST_MESSAGE : Infinity,
+        seeks: () => this.#detour === mine && !this.links.some((link) => link.isHost),
+        headStart: () => (this.#round ? 0 : HEAD_START),
+        isFull: () => this.#connected >= MAX_PEERS,
+        onLink: (link) => this.#met(link),
+        onText: (link, text) => this.onText(link, text),
+        onEnd: (link) => this.#gone(link),
+        onOther: (protocol) => this.#differs(protocol),
+      });
+      this.#detour = mine;
+    }, this.role === 'host' || this.#round ? 0 : ROUND_AFTER);
   }
 
   #join(joinRoom, urls) {
@@ -213,20 +246,27 @@ export class Peers {
       if (links.has(id)) this.#gone(links.get(id)); // connected anew, and what was on its way over the old one is lost
       // Two guests, or two hosts, stay connected without a word. To refuse them would only make them try again.
       if (role !== (this.role === 'host' ? 'guest' : 'host')) return;
-      if (protocol !== PROTOCOL) {
-        const me = protocol > PROTOCOL || this.status.outdated === 'me';
-        this.#tell({ outdated: me ? 'me' : 'friend' });
-        return;
-      }
+      if (protocol !== PROTOCOL) return this.#differs(protocol);
       const link = new Link(id, room.getPeers()[id], action, this.role);
       links.set(id, link);
-      this.links.push(link);
-      this.#patience = ALONE_FOR;
-      if (this.role === 'guest') this.#tell({ hostHere: true, outdated: null });
-      this.onJoin(link);
+      this.#met(link);
     };
     room.onPeerLeave = (id) => { if (links.has(id)) this.#gone(links.get(id)); };
     this.#rooms.push({ room, links });
+  }
+
+  #met(link) {
+    this.links.push(link);
+    this.#patience = ALONE_FOR;
+    this.#round = link.round === true;
+    if (this.role === 'guest') this.#tell({ hostHere: true, outdated: null });
+    this.onJoin(link);
+  }
+
+  /** The page of the other one has another version. */
+  #differs(protocol) {
+    const me = protocol > PROTOCOL || this.status.outdated === 'me';
+    this.#tell({ outdated: me ? 'me' : 'friend' });
   }
 
   /** The lines to the relays and trackers. */
@@ -237,17 +277,18 @@ export class Peers {
   }
 
   get #connected() {
-    return this.#rooms.reduce((sum, { room }) => sum + Object.keys(room.getPeers()).length, 0);
+    return this.#rooms.reduce((sum, { room }) => sum + Object.keys(room.getPeers()).length, this.#detour?.size ?? 0);
   }
 
   #gone(link) {
-    if (!link.up) return;
+    if (!this.links.includes(link)) return;
     link.up = false;
     this.links = this.links.filter((other) => other !== link);
     for (const { links } of this.#rooms) if (links.get(link.id) === link) links.delete(link.id);
     if (this.role === 'guest' && this.links.length === 0) {
       this.#aloneSince = Date.now();
       this.#tell({ hostHere: false });
+      if (this.#rooms.length > 0) this.#planDetour();
     }
     this.onLeave(link);
   }
@@ -259,11 +300,16 @@ export class Peers {
 
   async #sayGoodbye({ relays = false } = {}) {
     clearTimeout(this.#fallback);
+    clearTimeout(this.#detourTimer);
     const rooms = this.#rooms;
+    const detour = this.#detour;
     this.#rooms = [];
     for (const { room } of rooms) room.onPeerJoin = null;
     await Promise.race([Promise.all(this.links.map((link) => link.sent)), wait(LAST_WORDS)]);
+    const round = detour?.close(); // ends its links
+    this.#detour = null;
     for (const link of this.links) this.#gone(link);
+    await round;
     await Promise.all(rooms.map(async ({ room }) => {
       const connections = Object.values(room.getPeers());
       await room.leave();

@@ -125,10 +125,15 @@ export const memory = {
     for (const code of codesOf('table')) if (!memory.table(code)) memory.forgetTable(code);
   },
 
-  /** The order I gave my tiles at this table. Goes with the seat. */
-  rackOrder(code, round) {
+  /**
+   * What only this page knows of a game: the order I gave my tiles, and `seen`: { n, turns }, what turnsSince() gave in turn n,
+   * or null. Goes with the seat.
+   */
+  game(code, round) {
     const saved = read(`rack.${code}`, null) ?? read('rack', null); // once there was one for all tables
-    return saved?.code === code && saved.round === round && Array.isArray(saved.order) ? saved.order : [];
+    const { order, seen } = saved?.code === code && saved.round === round ? saved : {};
+    const whole = Array.isArray(seen?.turns) && seen.turns.every((one) => Array.isArray(one?.laid) && Array.isArray(one.moved));
+    return { order: Array.isArray(order) ? order : [], seen: whole ? seen : null };
   },
-  saveRackOrder: (code, round, order) => write(`rack.${code}`, { code, round, order }),
+  saveGame: (code, round, { order, seen }) => write(`rack.${code}`, { code, round, order, seen }),
 };

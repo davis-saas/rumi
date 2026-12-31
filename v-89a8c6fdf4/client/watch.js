@@ -1,7 +1,8 @@
 // Joined mid-game: watch the table until the next deal.
 
 import { html, useRef } from '../vendor/preact.js';
-import { MoreTable, TableSets, friendRing, useFollow } from './cloth.js';
+import { friendRing } from './changes.js';
+import { MoreTable, TableSets, useFollow } from './cloth.js';
 import { Flip } from './flip.js';
 import { t } from './language.js';
 import { tableLayout } from './layout.js';
@@ -23,7 +24,7 @@ function MiniPlayer({ player, view, openSheet }) {
 }
 
 export function Watch({ game, openSheet }) {
-  const { state, activity } = game.view;
+  const { state, turns, activity } = game.view;
   const title = useTitle();
   const root = useRef(null);
   const area = useRef(null);
@@ -49,8 +50,8 @@ export function Watch({ game, openSheet }) {
           <div class="spot"><${Notices} game=${game} /></div>
           <div class="scroller ${layout.scrolls ? 'scrolls' : ''}" ref=${area}>
             ${sets.length === 0 && html`<p class="bare">${t.play.empty}</p>`}
-            <${Flip} root=${root} entrance=${() => root.current.querySelector(`[data-cup="${state.turn.playerId}"] .cup`)}>
-              <${TableSets} sets=${sets} layout=${layout} width=${size.width} ring=${friendRing(state)} />
+            <${Flip} root=${root} calm entrance=${() => root.current.querySelector(`[data-cup="${state.turn.playerId}"] .cup`)}>
+              <${TableSets} sets=${sets} layout=${layout} width=${size.width} ring=${friendRing(state, turns)} />
             <//>
           </div>
           ${layout.scrolls && html`<${MoreTable} scroller=${area} sets=${sets} />`}

@@ -32,6 +32,12 @@ const countBots = (n) => count(n, ['bots', 'boti', 'botu']);
 const countRounds = (n) => count(n, ['raunds', 'raundi', 'raundu']);
 // To what it is done: "izlika 3 kauliņus"
 const theTiles = (n) => count(n, ['kauliņu', 'kauliņus', 'kauliņu']);
+const theJokers = (n) => (n === 1 ? 'džokeru' : `${n} džokerus`);
+/** "džokeru un 2 kauliņus" for 3 tiles. The joker comes first: a long line loses its end on a small phone. */
+const tilesWith = (n, jokers = 0) => {
+  if (jokers === 0) return theTiles(n);
+  return n > jokers ? `${theJokers(jokers)} un ${theTiles(n - jokers)}` : theJokers(jokers);
+};
 const oneOrMore = (n) => (n === 1 ? 'kauliņu' : theTiles(n));
 
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} un ${names.at(-1)}`);
@@ -273,7 +279,7 @@ export const lv = {
     turn: (name) => `Tagad iet ${name}`,
     away: (name) => `${name} ir prom. Mirklīti pagaidīsim.`,
     adding: (name, tile) => `${name} pieliek ${aTile(tile)}`,
-    laying: (name, n) => `${name} izliek ${theTiles(n)}`,
+    laying: (name, n, jokers) => `${name} izliek ${tilesWith(n, jokers)}`,
     takingBack: (name) => `${name} ņem kauliņus atpakaļ`,
     moving: (name) => `${name} pārliek kauliņus`,
   },
@@ -298,14 +304,14 @@ export const lv = {
     starts: (who, num) => (who === null
       ? `Tu paņēmi lielāko kauliņu, ${num}, un sāc`
       : `${who} paņēma lielāko kauliņu, ${num}, un sāk`),
-    firstMove: (name) => `${name} izdarīja pirmo gājienu`,
-    played: (name, n) => `${name} izlika ${theTiles(n)}`,
+    firstMove: (name, jokers = 0) => `${name} izdarīja pirmo gājienu${jokers === 0 ? '' : ` ar ${jokers === 1 ? 'džokeru' : `${jokers} džokeriem`}`}`,
+    played: (name, n, jokers) => `${name} izlika ${tilesWith(n, jokers)}`,
     drew: (name, n) => `${name} paņēma ${oneOrMore(n)}`,
     youDrew: (tile) => `Tu paņēmi ${aTile(tile)}`,
     youDrewOne: 'Tu paņēmi kauliņu',
     passed: (who) => (who === null ? 'Tu izlaidi gājienu' : `${who} izlaida gājienu`),
     timeStay: 'Laiks beidzās. Tavi kauliņi paliek uz galda.',
-    timePlayed: (name, n) => `Laiks beidzās. ${name} izlika ${theTiles(n)}.`,
+    timePlayed: (name, n, jokers) => `Laiks beidzās. ${name} izlika ${tilesWith(n, jokers)}.`,
     timePassed: (who) => `Laiks beidzās. ${lv.news.passed(who)}.`,
     timeBackPassed: 'Laiks beidzās. Galds ir kā iepriekš. Kaudzīte ir tukša, tāpēc gājiens izlaists.',
     timeBackDrew: (n) => `Laiks beidzās. Galds ir kā iepriekš, un tu paņēmi ${theTiles(n)}.`,
@@ -451,6 +457,10 @@ export const lv = {
     joinsNow: 'Pievienojas, sāk no 0',
     satOut: 'Šo spēli izlaida',
     noTiles: 'Tukšs statīvs',
+    /** Under the scores: where the jokers were in the end. */
+    jokers: ({ table, racks, pile }) => (table + racks === 0
+      ? `${pile === 2 ? 'Abi' : `Visi ${pile}`} džokeri palika kaudzītē`
+      : `Džokeri: ${[[table, 'uz galda'], [racks, racks === 1 ? 'uz statīva' : 'uz statīviem'], [pile, 'kaudzītē']].filter(([n]) => n > 0).map(([n, where]) => `${n}\u00a0${where}`).join(', ')}`),
     tiles, // a button that shows them
 
     allLeft: (code) => `Visi pārējie aizgāja. Draugi var pievienoties ar kodu ${code}.`,
@@ -568,6 +578,7 @@ export const lv = {
     screen: 'Uz ekrāna',
     screenMove: 'Lai pārvietotu kauliņu, velc to. Vai arī pieskaries tam un tad vietai, kur to likt.',
     screenReady: 'Zelta līnija ap kauliņiem uz tava statīva rāda, ka šo komplektu jau var izlikt.',
+    screenMarks: 'Kauliņi, ko pārējie izlika pēc tava gājiena, ir iekrāsoti viņu krūzītes krāsā. Pārtraukta līnija rāda, ka kauliņš jau bija uz galda un ir tikai pārlikts.',
     screenFriends: 'Draugi redz kauliņu, tiklīdz tas ir uz galda.',
 
     sets: 'Komplekti',

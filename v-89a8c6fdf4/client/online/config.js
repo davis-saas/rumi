@@ -2,9 +2,9 @@
 //
 // STUN servers tell a browser its own address on the internet, which its friends need to connect to it.
 //
-// TURN: some mobile, school and office networks let no two browsers connect. A TURN server passes everything on for
-// them (it can't read it). None is free without an account, so there is none here. To add one, from Cloudflare or
-// Metered for example, fill in what they give you:
+// Some mobile, school and office networks let no two browsers connect. Then the game goes over the relays below: see
+// detour.js. A TURN server would do the same a little faster. None is free without an account, so there is none here. To add
+// one, from Cloudflare or Metered for example, fill in what they give you:
 //
 //   const TURN = [{ urls: ['turn:turn.example.com:80', 'turns:turn.example.com:443?transport=tcp'], username: '...', credential: '...' }]
 //
@@ -14,10 +14,11 @@ const STUN = ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', '
 const TURN = [];
 
 // Public places where the browsers of one table find each other. They see internet addresses and that somebody looks for a
-// table, and nothing of the game. Whoever runs one, or reads along on a relay, can also find out the code, as there are only
-// 160,000 of them, and sit down with it like a friend. Everyone needs the same places: after a change, a new page finds one
-// that was loaded before it only through those that stayed. All of these worked every time on 28 December 2026 (three or
-// four tries each).
+// table. Of the game they see nothing, or only locked messages if the browsers can't connect. Whoever runs one, or reads
+// along on a relay, can also find out the code, as there are only 160,000 of them, and sit down with it like a friend.
+// Everyone needs the same places: after a change, a new page finds one that was loaded before it only through those that
+// stayed. All of these worked every time on 28 December 2026 (three or four tries each). On 31 December all relays but
+// nostrmap, which takes 30 messages a minute, passed on 60 messages of up to 12 KB in 18 seconds without losing one.
 const NOSTR = ['wss://relay.degmods.com', 'wss://relay-dev.gulugulu.moe', 'wss://nostr.rblb.it', 'wss://relay.grigic.org', 'wss://relay.nostrmap.net', 'wss://relay.piazza.today'];
 const TRACKERS = ['wss://open.ftorrent.com', 'wss://tracker.webtorrent.dev', 'wss://tracker.openwebtorrent.com'];
 
@@ -43,6 +44,8 @@ export const LARGEST_MESSAGE = 16 * 1024; // what the host takes. A guest never 
 
 // All in milliseconds
 export const FALLBACK_AFTER = 5000;
+export const ROUND_AFTER = 2000; // a guest without the host tries the way round as well, ...
+export const HEAD_START = 2500; // ... and when the host has answered there, a direct connection still gets this long
 export const GREETING_WITHIN = 8000;
 export const UNREACHABLE_AFTER = 15_000; // no line to any of the places above for so long: friends can't find the table
 export const SLEPT = 10_000; // a page that stood still for this long has lost its connections

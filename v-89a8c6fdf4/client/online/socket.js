@@ -122,6 +122,8 @@ export class GuestSocket extends Socket {
 
   /** Calls every host that hasn't been called yet. After a reload the old one may still seem to be there. */
   call() {
+    // The direct way came late: call again, over that one.
+    if (this.#host?.round && this.#peers.links.some((link) => !link.round)) return void this.ended();
     if (this.readyState !== CONNECTING) return;
     for (const link of this.#peers.links) {
       if (this.#called.has(link)) continue;
@@ -148,8 +150,9 @@ export class GuestSocket extends Socket {
     if (this.readyState !== CONNECTING || !this.#called.has(link)) return;
     const proven = proofs.split(',').includes(proof);
     if (this.#seat?.proves && !proven) return this.#peers.refuse(link, { outdated: !proofs });
-    this.#hangUp(link);
+    for (const other of this.#hangUp(link)) if (other.round) other.drop(); // it would go on over the relays for nothing
     this.#host = link;
+    link.isHost = true; // until then a guest goes on looking for others
     this.proves = proven;
     this.opened();
   }
@@ -170,10 +173,12 @@ export class GuestSocket extends Socket {
     later(() => this.ended());
   }
 
-  /** On everyone who was called, but for one. */
+  /** On everyone who was called, but for one. Returns the others. */
   #hangUp(but = null) {
-    for (const link of this.#called) if (link !== but) link.send(`${this.#number}-`);
+    const others = [...this.#called].filter((link) => link !== but);
+    for (const link of others) link.send(`${this.#number}-`);
     this.#called = new Set(but && [but]);
+    return others;
   }
 }
 

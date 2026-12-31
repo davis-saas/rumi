@@ -1,7 +1,8 @@
 // The game itself: the live table, my rack and the one big button.
 
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/preact.js';
-import { MoreTable, TableSets, friendRing, useFollow } from './cloth.js';
+import { friendRing } from './changes.js';
+import { MoreTable, TableSets, useFollow } from './cloth.js';
 import { attachDrag } from './drag.js';
 import { Flip } from './flip.js';
 import { t } from './language.js';
@@ -18,7 +19,7 @@ const NONE = new Set();
 const TURN_SETTLES = 600; // ms after a turn begins or ends before the main button works again
 
 export function Play({ game, openSheet }) {
-  const { state, turn, order, armed, busy, line, activity } = game.view;
+  const { state, turn, turns, order, armed, busy, line, activity } = game.view;
   const mine = turn !== null;
   const wide = useWide();
   const sideways = useMedia('(max-height: 599.98px) and (orientation: landscape)');
@@ -248,7 +249,7 @@ export function Play({ game, openSheet }) {
     open: (id) => mayJoin(turn, id), onTile: tapTableTile, onSet: tapSet,
   };
   const adrift = new Set(mine ? sets.filter((s) => s.id === status.misplaced || status.freeJokers.includes(s.id)).flatMap((s) => s.tiles) : []);
-  const byFriends = friendRing(state);
+  const byFriends = useMemo(() => friendRing(state, turns), [state, turns]);
   function ring(id) {
     if (played.has(id)) return 'placed';
     if (id[0] === 'J' && adrift.has(id)) return 'adrift';
@@ -260,7 +261,7 @@ export function Play({ game, openSheet }) {
 
   return html`
     <main class="play ${mine ? 'mine' : 'theirs'} ${drag ? 'holding' : ''}" ref=${root}>
-      <${Flip} root=${root} origins=${origins.current} entrance=${entrance} settle="${table.width} ${shelf.width} ${screenHeight}">
+      <${Flip} root=${root} origins=${origins.current} entrance=${entrance} calm=${!mine} settle="${table.width} ${shelf.width} ${screenHeight}">
         <${Friends} view=${game.view} openSheet=${openSheet} />
         <section class="cloth" ref=${cloth} aria-label=${t.play.table} onClick=${tapCloth}>
           <div class="spot ${crowded ? 'above' : ''}">
