@@ -39,21 +39,20 @@ function take(ids, id) {
 
 /** Leaves a set of the table as it is, if the rest of the plan works without it. */
 function keep(left, { kind, tiles }) {
-  const isLoose = ({ id }) => left.jokerIds.includes(id); // a joker that counts as the tile it stands for is not
   const count = (sign) => {
     for (const tile of tiles) {
       const { cell, num } = tile;
       if (kind === 'run') {
         left.runs[cell] += sign;
-        if (isLoose(tile)) left.runJokers[cell] += sign;
-      } else if (isLoose(tile)) left.groupJokers[num] += sign;
+        if (isJoker(tile.id)) left.runJokers[cell] += sign;
+      } else if (isJoker(tile.id)) left.groupJokers[num] += sign;
       else left.groups[cell] += sign;
     }
   };
   const { num, cell } = tiles[0];
   const planned = kind === 'run'
-    ? tiles.every((tile) => (isLoose(tile) ? left.runJokers[tile.cell] > 0 : left.runs[tile.cell] > left.runJokers[tile.cell]))
-    : tiles.filter(isLoose).length <= left.groupJokers[num] && tiles.every((tile) => isLoose(tile) || left.groups[tile.cell] > 0);
+    ? tiles.every((tile) => (isJoker(tile.id) ? left.runJokers[tile.cell] > 0 : left.runs[tile.cell] > left.runJokers[tile.cell]))
+    : tiles.filter(({ id }) => isJoker(id)).length <= left.groupJokers[num] && tiles.every((tile) => isJoker(tile.id) || left.groups[tile.cell] > 0);
   if (!planned) return false;
   count(-1);
   if (kind === 'run' ? runsStand(left, cell - num) : countGroups(left, num) >= 0) {
@@ -159,13 +158,12 @@ function buildGroups(left, num, old) {
 function fill(left, sets) {
   const put = (place, id) => {
     place.id = id;
-    const isLoose = take(left.jokerIds, id);
-    if (!isLoose) take(left.ids[place.cell], id);
+    take(isJoker(id) ? left.jokerIds : left.ids[place.cell], id);
     if (place.isRun) left.runs[place.cell]--;
-    if (place.isRun && isLoose) left.runJokers[place.cell]--;
+    if (place.isRun && isJoker(id)) left.runJokers[place.cell]--;
   };
   const canStay = ({ cell, isRun }, tile) => {
-    if (left.jokerIds.includes(tile.id)) return isRun ? left.runJokers[cell] > 0 : cell === null;
+    if (isJoker(tile.id)) return isRun ? left.runJokers[cell] > 0 : cell === null;
     return cell === tile.cell && left.ids[cell].includes(tile.id) && (!isRun || left.runs[cell] > left.runJokers[cell]);
   };
   for (const { places, was } of sets) {
@@ -174,8 +172,7 @@ function fill(left, sets) {
       if (place) put(place, tile.id);
     }
   }
-  // New sets first: a joker that was freed may only go there.
-  for (const { places } of sets.slice().sort((a, b) => Boolean(a.was) - Boolean(b.was))) {
+  for (const { places } of sets) {
     for (const place of places) {
       if (place.id) continue;
       const isJokers = place.cell === null || (place.isRun && left.runJokers[place.cell] > 0);

@@ -1,7 +1,8 @@
 // Joined mid-game: watch the table until the next deal.
 
 import { html, useRef } from '../vendor/preact.js';
-import { MoreTable, TableSets, friendRing, useFollow } from './cloth.js';
+import { friendRing } from './changes.js';
+import { MoreTable, TableSets, useFollow } from './cloth.js';
 import { Flip } from './flip.js';
 import { t } from './language.js';
 import { tableLayout } from './layout.js';

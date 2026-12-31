@@ -192,7 +192,7 @@ export class Peers {
     clearTimeout(this.#detourTimer);
     if (this.#detour) return;
     this.#detourTimer = setTimeout(() => {
-      if (this.role === 'guest' && this.links.length > 0) return;
+      if (this.role === 'guest' && this.links.some((link) => link.isHost)) return;
       const mine = new Detour({
         code: this.code,
         role: this.role,

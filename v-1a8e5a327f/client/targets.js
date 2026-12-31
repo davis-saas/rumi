@@ -1,7 +1,7 @@
 // Finds what a held tile is over. Reads places from the page with offsetLeft and offsetTop, which ignore
 // transforms, so tiles that have stepped aside for a preview don't change the answer.
 
-import { landingIndex, mayJoin, mayReturn } from './turn.js';
+import { landingIndex, mayJoin, mayLay, mayReturn } from './turn.js';
 
 const REACH = 12; // px around a set that still count as the set
 
@@ -25,6 +25,7 @@ export function findTarget({ x, y, tip }, { cloth, scroller, rack, turn, tiles, 
   }
   if (x < area.left || x > area.right || y < area.top || y > area.bottom) return null;
   if (!turn) return { kind: 'no', why: 'NOT_YOUR_TURN' };
+  if (!mayLay(turn, tiles)) return { kind: 'no', why: 'FIRST_MOVE_JOKER' };
 
   const strip = cloth.querySelector('.new-set')?.getBoundingClientRect();
   if (strip && tip >= strip.top) return { kind: 'new' };

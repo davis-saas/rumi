@@ -2,12 +2,10 @@
 
 import { html, useEffect, useRef, useState } from '../vendor/preact.js';
 import { analyzeSet, parseTile } from '../shared/rules.js';
-import { changes } from './changes.js';
 import { t } from './language.js';
 import { noteWidth, places, scrollFor, setTile, tileHeight } from './layout.js';
 import { Icon, Tile, TileButton } from './parts.js';
-import { sameSets, unfinishedNote } from './turn.js';
-import { players } from './words.js';
+import { unfinishedNote } from './turn.js';
 
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -78,26 +76,6 @@ export function MoreTable({ scroller, sets }) {
     area.scrollTo({ top: atEnd ? 0 : area.scrollTop + area.clientHeight * 0.7, behavior: still.matches ? 'auto' : 'smooth' });
   };
   return html`<button type="button" class="more ${atEnd ? 'up' : ''}" aria-label=${atEnd ? t.play.toTop : t.play.more} onClick=${go}><${Icon} name="back" /></button>`;
-}
-
-/**
- * The ring in a friend's colour around the tiles they have put down, or taken to another set: live, and after their turn
- * until the next player changes something. When my turn comes, everything the others did since my last one has its ring.
- * `turns` is from turnsSince(). Returns ring(id) for <TableSets>.
- */
-export function friendRing(state, turns) {
-  const { board, draft, turn, you } = state;
-  const mine = turn.playerId === you; // then my own draft may still be on its way
-  const changing = !mine && draft !== null && !sameSets(draft, board);
-  const shown = changing ? [{ by: turn.playerId, ...changes(board, draft) }] : mine ? turns : turns.filter(({ n }) => n === turn.n - 1);
-  const rings = new Map();
-  for (const kind of ['moved', 'laid']) { // a tile that is new and was moved on is new
-    for (const { by, [kind]: tiles } of shown) {
-      const friend = players.get(state, by);
-      if (friend) for (const id of tiles) rings.set(id, `theirs ${kind} cup-${friend.cup}`);
-    }
-  }
-  return (id) => rings.get(id) ?? '';
 }
 
 function setLabel(tiles, fits) {

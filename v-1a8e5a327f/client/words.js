@@ -1,6 +1,6 @@
 // What the game says, depending on what is happening. How it is said is in client/text/, once for each language.
 
-import { buildDeck, parseTile, rackValue } from '../shared/rules.js';
+import { MAX_PLAYERS, MIN_PLAYERS, buildDeck, parseTile, rackValue } from '../shared/rules.js';
 import { TURN_SECONDS } from '../shared/table.js';
 import { t } from './language.js';
 import { online } from './place.js';
@@ -158,6 +158,26 @@ export function closedWords({ level, failed, closedBy, online: onTheWeb }) {
 
 const MOVES = ['played', 'drew', 'passed', 'timeout'];
 
+const jokersIn = (tiles) => tiles.filter((id) => parseTile(id).joker).length;
+
+/** How many of the tiles that this event is about were jokers. The table only says which tiles they were for the latest move. */
+function jokersPlayed(event, { events, laid, laidBy }) {
+  return laidBy === event.playerId && events.findLast(({ kind }) => MOVES.includes(kind))?.n === event.n ? jokersIn(laid) : 0;
+}
+
+/**
+ * Where the jokers were when the game ended: { table, racks, pile }. All tiles together say how large the deck was, also
+ * if somebody left.
+ */
+export function jokerPlaces({ board, poolCount, result }) {
+  const onTable = board.flatMap((set) => set.tiles);
+  const onRacks = Object.values(result.racks).flat();
+  const all = onTable.length + onRacks.length + poolCount;
+  const { jokers } = [MIN_PLAYERS, MAX_PLAYERS].map(deckOf).find(({ tiles }) => tiles >= all) ?? deckOf(MAX_PLAYERS);
+  const [table, racks] = [jokersIn(onTable), jokersIn(onRacks)];
+  return { table, racks, pile: Math.max(0, jokers - table - racks) };
+}
+
 /** One short line for something that happened, or null if it needs no words. */
 export function eventText(event, state) {
   if (state.phase !== 'playing' && MOVES.includes(event.kind)) return null; // the screen says how the game ended
@@ -173,19 +193,19 @@ export function eventText(event, state) {
     case 'dealt': return t.news.starts(who, event.num);
     case 'played':
       if (mine) return null;
-      return event.first ? t.news.firstMove(who) : t.news.played(who, n);
+      return event.first ? t.news.firstMove(who) : t.news.played(who, n, jokersPlayed(event, state));
     case 'drew':
       if (!mine) return t.news.drew(who, n);
       return state.drew.length === 1 ? t.news.youDrew(parseTile(state.drew[0])) : t.news.youDrewOne;
     case 'passed': return t.news.passed(who);
-    case 'timeout': return timeoutText(event, who);
+    case 'timeout': return timeoutText(event, who, jokersPlayed(event, state));
     default: return null; // also 'cancelled': the lobby says why everyone is back there
   }
 }
 
-function timeoutText({ outcome, count: n }, who) {
+function timeoutText({ outcome, count: n }, who, jokers) {
   const mine = who === null;
-  if (outcome === 'played') return mine ? t.news.timeStay : t.news.timePlayed(who, n);
+  if (outcome === 'played') return mine ? t.news.timeStay : t.news.timePlayed(who, n, jokers);
   if (outcome === 'passed') return t.news.timePassed(who);
   if (n === 0) return mine ? t.news.timeBackPassed : t.news.timePassed(who);
   return outcome === 'reverted' && mine ? t.news.timeBackDrew(n) : t.news.timeDrew(who, n);
@@ -203,7 +223,7 @@ export function activityText(name, before, after) {
   const now = after.flatMap((s) => s.tiles);
   const added = now.filter((id) => !old.has(id));
   if (added.length === 1) return t.activity.adding(name, parseTile(added[0]));
-  if (added.length > 1) return t.activity.laying(name, added.length);
+  if (added.length > 1) return t.activity.laying(name, added.length, jokersIn(added));
   return now.length < old.size ? t.activity.takingBack(name) : t.activity.moving(name);
 }
 
@@ -211,8 +231,7 @@ export function activityText(name, before, after) {
 export function myTurnWords(turn, poolCount, selected, lastPass = false) {
   const { title } = t.turn;
   const status = turnStatus(turn);
-  const open = status.unfinished.length;
-  const marked = open + (status.misplaced === null ? 0 : 1); // the red frames on the table
+  const open = status.unfinished.length; // the red frames on the table
   if (selected > 0) return { title, line: turn.sets.some((s) => mayJoin(turn, s.id)) ? t.turn.tapSet : t.turn.tapCloth };
 
   const { length: loose } = status.freeJokers;
@@ -223,9 +242,8 @@ export function myTurnWords(turn, poolCount, selected, lastPass = false) {
   }
   if (open > 0) {
     const [first] = turn.sets.filter((s) => s.id === status.unfinished[0]);
-    return { title: t.turn.unfinished(marked), line: marked === 1 ? t.turn.finishOne(unfinishedNote(first.tiles)) : t.turn.finishAll };
+    return { title: t.turn.unfinished(open), line: open === 1 ? t.turn.finishOne(unfinishedNote(first.tiles)) : t.turn.finishAll };
   }
-  if (status.misplaced) return { title: t.turn.jokerStays, line: t.turn.jokerStaysLine };
 
   if (status.played > 0 && !status.canEnd) return { title, line: t.turn.pointsSoFar(status.points) };
   if (status.played > 0) {

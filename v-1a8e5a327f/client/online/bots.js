@@ -14,6 +14,7 @@ import { HostSocket } from './socket.js';
 const THINKS = [2500, 4500];
 const LOOK = 1500; // what one changed set stays on the table before the next, or before the turn ends
 const LOOK_TILE = 300; // and this much more for every tile that came to it
+const LOOK_LAST = 2500; // and what ends the game, as the scores take the place of the table then
 const MOVE = 16_000; // for all of them together, well within the shortest time limit: a big move goes faster
 const GIVES_UP = 600; // after a move that was no good
 
@@ -49,6 +50,11 @@ export function stepsTo(board, wanted, turn) {
       }
     }
     for (const { id, tiles } of done) table.set(id, tiles);
+    // A set that has come together while its tiles waited lies there in its right order. That needs no step of its own.
+    for (const [id, tiles] of table) {
+      const target = goal.get(tiles[0]);
+      if (target?.id === id && tiles.length === target.tiles.length && tiles.every((tile) => goal.get(tile) === target)) table.set(id, target.tiles);
+    }
     return [...table].map(([id, tiles]) => ({ id, tiles })).filter((set) => set.tiles.length > 0);
   }
 
@@ -131,6 +137,8 @@ class Bot {
     const steps = this.#decide();
     if (!steps) return this.#draw();
     const times = pauses(this.#state.board, steps);
+    const onTable = new Set(steps.at(-1).flatMap((set) => set.tiles));
+    if (this.#state.rack.every((id) => onTable.has(id))) times[times.length - 1] += LOOK_LAST;
     const show = (i) => {
       const [t, board] = i < steps.length ? ['draft', steps[i]] : ['end', steps.at(-1)];
       this.#send({ t, turn: this.#turn, board });

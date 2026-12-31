@@ -35,9 +35,8 @@ const jokersLaid = (open) => (open >> 24) & 7;
  *   jokers, tableJokers  how many jokers there are, and how many of them have to lie on the table
  *   mine                 how many tiles are on the rack, without jokers
  *   ids, jokerIds        the tiles themselves, those of the table first. sets: the sets of the table, see readCells
- * With `still` the jokers on the table are nothing but the tiles they stand for.
  */
-export function countTiles(board, rack, still = false) {
+export function countTiles(board, rack) {
   const perCell = () => new Uint8Array(CELLS);
   const counts = {
     table: perCell(), all: perCell(), runs: perCell(), groups: perCell(), runJokers: perCell(), groupJokers: new Uint8Array(ROW),
@@ -46,7 +45,7 @@ export function countTiles(board, rack, still = false) {
   const { table, all, ids, jokerIds } = counts;
   for (const { kind, tiles } of counts.sets) {
     for (const { id, cell, num } of tiles) {
-      if (isJoker(id) && !still) {
+      if (isJoker(id)) {
         counts.tableJokers++;
         jokerIds.push(id);
         if (kind === 'run') counts.runJokers[cell]++;
@@ -121,10 +120,10 @@ export class Search {
   /**
    * The best way to lay tiles, or null if none is worth more than `floor`: { worth, runs, runJokers, groups, groupJokers },
    * counted as in countTiles(). `worth` is the number of tiles from the rack, less for jokers, or Infinity if all go down.
-   * With `opening` it has to be worth 30 points. No joker goes to a `banned` place: a cell for runs, minus the number for groups.
+   * With `opening` it has to be worth 30 points: a first move, which has no jokers.
    */
-  best(counts, { opening = false, banned = new Set(), floor = 0 } = {}) {
-    Object.assign(this, { counts, opening, banned, floor, cut: false, start: 0, end: 0, seen: 0 });
+  best(counts, { opening = false, floor = 0 } = {}) {
+    Object.assign(this, { counts, opening, floor, cut: false, start: 0, end: 0, seen: 0 });
     this.steps++;
     this.#add(0, 0, 0, -1, 0);
     for (let num = 1; num <= TOP; num++) {
@@ -158,7 +157,6 @@ export class Search {
     const wasInRuns = counts.runs[cell];
     const wasInGroups = counts.groups[cell];
     const jokersHere = counts.runJokers[cell];
-    const jokerFits = !this.banned.has(cell);
     const colors = COLORS.filter((_, other) => counts.all[cellOf(other, num)] > 0).length;
     const mostInGroups = colors + counts.jokers >= 3 ? may : 0;
     const shift = color * 6;
@@ -181,7 +179,7 @@ export class Search {
           if (fresh > 3 || twos + on > 3 || (fresh > 0 && num > TOP - 2)) break;
           const laid = inRuns + inGroups;
           const most = Math.min(left, inRuns, laid - must);
-          for (let jokers = Math.max(0, laid - may); jokers <= most && (jokers === 0 || jokerFits); jokers++) {
+          for (let jokers = Math.max(0, laid - may); jokers <= most; jokers++) {
             // Runs that are still short need tiles to come.
             const spare = left - jokers;
             if (num === TOP ? ones > 0 : fresh + ones > next + spare || fresh > (num === TOP - 1 ? 0 : afterNext + spare)) continue;
@@ -195,7 +193,7 @@ export class Search {
             this.#add(
               (open & ~(63 << shift) & ~(1 << (27 + color))) + (lengths << shift) + (jokers << 24) + (stillBare << (27 + color)),
               ((here & 15) + inGroups) | (Math.max((here >> 4) & 7, inGroups) << 4) | (points << 7),
-              this.value[way] + (laid - jokers - must) * (TILE + num * POINT) + (opening ? jokers * num * POINT : 0) - moved,
+              this.value[way] + (laid - jokers - must) * (TILE + num * POINT) - moved,
               way,
               inRuns | (inGroups << 4) | (jokers << 8),
             );
@@ -207,20 +205,18 @@ export class Search {
 
   /** All colours of a number are laid: keeps the ways whose groups can stand, with jokers where they help. */
   #closeGroups(num) {
-    const { counts, opening } = this;
+    const { counts } = this;
     const jokersHere = counts.groupJokers[num];
-    const jokerFits = !this.banned.has(-num);
     const [first, end] = this.#next();
     for (let way = first; way < end; way++) {
       const open = this.open[way];
       const here = this.here[way];
       const inGroups = here & 15;
-      const most = inGroups > 0 && jokerFits ? counts.jokers - jokersLaid(open) : 0;
+      const most = inGroups > 0 ? counts.jokers - jokersLaid(open) : 0;
       for (let jokers = 0; jokers <= most; jokers++) {
         if (groupsFor(inGroups, (here >> 4) & 7, jokers) < 0) continue;
-        const points = opening ? Math.min(FIRST_MOVE_POINTS, (here >> 7) + jokers * num) : 0;
-        const value = this.value[way] + (opening ? jokers * num * POINT : 0) - Math.max(0, jokersHere - jokers);
-        this.#add(open + (jokers << 24), points << 7, value, way, jokers);
+        const value = this.value[way] - Math.max(0, jokersHere - jokers);
+        this.#add(open + (jokers << 24), (here >> 7) << 7, value, way, jokers);
       }
     }
   }

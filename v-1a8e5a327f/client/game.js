@@ -196,6 +196,12 @@ export function createGame() {
     memory.saveSeat(code, { ...seat, hosting, hostName, ...(level && { level }) });
   }
 
+  /** For a page that is loaded again. */
+  function keepGame() {
+    const { state: { code, round, turn }, order, turns } = view;
+    memory.saveGame(code, round, { order, seen: turn && { n: turn.n, turns } });
+  }
+
   function onState(state) {
     if (leaving) return;
     if (!fresh && state.v <= lastVersion) return;
@@ -203,8 +209,8 @@ export function createGame() {
     clearTimeout(goneTimer);
     const before = view.state;
     const sameRound = before?.round === state.round;
-    const remembered = before ? (sameRound ? view.order : []) : memory.rackOrder(state.code, state.round);
-    const order = arrange(remembered, state.rack);
+    const kept = before ? { order: sameRound ? view.order : [], seen: null } : memory.game(state.code, state.round);
+    const order = arrange(kept.order, state.rack);
 
     let turn = syncTurn(view.turn, state, { reconnected: fresh, unsent });
     const began = turn !== null && !(view.turn?.n === turn.n && view.turn.round === turn.round);
@@ -241,12 +247,12 @@ export function createGame() {
       order,
       armed: view.armed && turn === null && sameRound && state.phase === 'playing',
       busy: view.busy && turn !== null && !began,
-      turns: turnsSince(view.turns, before, state),
+      turns: turnsSince(view.turns, before, state, kept.seen),
       activity: activityOf(before, state),
       notices: before?.phase === state.phase ? view.notices : [], // old news on a new screen
       offset,
     });
-    memory.saveRackOrder(state.code, state.round, order);
+    keepGame();
     if (newHost) saveSeat(); // for the words while I wait for them, also after a reload
     if (finishAgain) sendFinish();
     else if (send) sendDraft();
@@ -377,7 +383,7 @@ export function createGame() {
   function setOrder(order) {
     if (order === view.order) return;
     show({ order, armed: view.armed && readyPlan(order, players.me(view.state).opened).playable });
-    memory.saveRackOrder(view.state.code, view.state.round, order);
+    keepGame();
   }
 
   const game = {

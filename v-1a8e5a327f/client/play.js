@@ -1,7 +1,8 @@
 // The game itself: the live table, my rack and the one big button.
 
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/preact.js';
-import { MoreTable, TableSets, friendRing, useFollow } from './cloth.js';
+import { friendRing } from './changes.js';
+import { MoreTable, TableSets, useFollow } from './cloth.js';
 import { attachDrag } from './drag.js';
 import { Flip } from './flip.js';
 import { t } from './language.js';
@@ -10,7 +11,7 @@ import { Button, Cup, Icon, Notices, useClock, useMedia, useSettled, useSize, us
 import { Rack, rackGrid } from './rackview.js';
 import { findTarget } from './targets.js';
 import {
-  mainAction, mayJoin, mayMove, mayReturn, noteOn, playedTiles, readyPlan, turnStatus, unfinishedNote, welcomes,
+  mainAction, mayJoin, mayLay, mayMove, mayReturn, noteOn, playedTiles, readyPlan, turnStatus, unfinishedNote, welcomes,
 } from './turn.js';
 import { gameWords, myTurnWords, players, seatWords, stuckWords, theirTurnWords } from './words.js';
 
@@ -104,6 +105,7 @@ export function Play({ game, openSheet }) {
       if (t && tiles.some((id) => !now.current.hand.includes(id))) g.move(tiles, { kind: 'rack' });
       return g.arrange(tiles, to.index);
     }
+    if (!mayLay(t, tiles)) return g.refuse('FIRST_MOVE_JOKER');
     return g.move(tiles, to);
   }
   const actions = useRef(null);
@@ -247,7 +249,7 @@ export function Play({ game, openSheet }) {
     held: new Set(held), target, fits, selected: chosen, cursor: cursors.table,
     open: (id) => mayJoin(turn, id), onTile: tapTableTile, onSet: tapSet,
   };
-  const adrift = new Set(mine ? sets.filter((s) => s.id === status.misplaced || status.freeJokers.includes(s.id)).flatMap((s) => s.tiles) : []);
+  const adrift = new Set(mine ? sets.filter((s) => status.freeJokers.includes(s.id)).flatMap((s) => s.tiles) : []);
   const byFriends = useMemo(() => friendRing(state, turns), [state, turns]);
   function ring(id) {
     if (played.has(id)) return 'placed';
@@ -278,11 +280,11 @@ export function Play({ game, openSheet }) {
               ${drag ? t.play.dropNew : t.play.makeNew}</button>`}
         </section>
         <section class="panel">
-          <${TurnBar} title=${title} view=${game.view} mine=${mine} words=${words} warn=${mine && chosen.size === 0 && (status.unfinished.length > 0 || status.misplaced !== null)} />
+          <${TurnBar} title=${title} view=${game.view} mine=${mine} words=${words} warn=${mine && chosen.size === 0 && status.unfinished.length > 0} />
           <div class="rack-box" ref=${rackBox}>
             <div ref=${rack}>
               <${Rack} grid=${grid} hand=${hand} held=${held} target=${target} selected=${chosen} fresh=${new Set(state.drew)}
-                cursor=${cursors.rack} armed=${armed} onTile=${tapRackTile} onEmpty=${tapRack}
+                cursor=${cursors.rack} armed=${armed} opened=${players.me(state).opened} onTile=${tapRackTile} onEmpty=${tapRack}
                 onLay=${mine && !drag && chosen.size === 0 ? (tiles, e) => { toRack(e); game.lay(tiles); } : null} />
             </div>
           </div>

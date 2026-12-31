@@ -209,6 +209,7 @@ function AllTheRules({ game, close }) {
         <ul>
           <li>${rules.screenMove}</li>
           <li>${rules.screenReady}</li>
+          <li>${rules.screenMarks}</li>
           ${!withBots && html`<li>${rules.screenFriends}</li>`}
         </ul>
 
@@ -238,7 +239,7 @@ function AllTheRules({ game, close }) {
         <p>${rules.jokerIs}</p>
         <${Example} tiles="o9 J o11" label=${rules.jokerExample} />
         <p>${rules.jokerFree}</p>
-        <p>${rules.jokerNew}</p>
+        <p>${rules.jokerLeaves}</p>
 
         <h3>${rules.clock}</h3>
         <p>${rules.clockLasts}</p>

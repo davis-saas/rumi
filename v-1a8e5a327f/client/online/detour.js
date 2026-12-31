@@ -332,6 +332,7 @@ class DetourLink {
     clearTimeout(this.#timer);
     if (!this.up) return;
     const now = Date.now();
+    this.#sentAt = Math.min(this.#sentAt, now); // or nothing would be sent for as long as the clock of this device was set back
     if (now - this.#heardAt > DEAD || (this.#doubtSince && now - this.#doubtSince > DOUBT)) return void this.end();
 
     const gap = globalThis.document?.hidden ? 0 : GAP;
@@ -403,7 +404,8 @@ export class Detour {
   #calls = 0;
   #callAt = 0;
   #beat = null;
-  #bucket = new MessageBucket({ size: 20, perSecond: 1, now: Date.now });
+  // Strangers can make a page say these. One for each, so that what makes it say one doesn't use up the others.
+  #buckets = Object.fromEntries(['c', 'a', 'u'].map((kind) => [kind, new MessageBucket({ size: 20, perSecond: 1, now: Date.now })]));
   #closed = false;
 
   constructor(options) {
@@ -470,7 +472,7 @@ export class Detour {
 
   /** Something locked with the code only. */
   async #tell(kind, topic, value) {
-    if (this.#bucket.take() !== 'ok') return; // strangers can make a page say this
+    if (this.#buckets[kind].take() !== 'ok') return;
     this.#send(await this.#noteOf(topic, kind, value));
   }
 
