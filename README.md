@@ -29,13 +29,14 @@ Spēle notiek tikai tavā ierīcē un, kad lapa ir atvērta, turpinās arī bez 
 
 - Vai telefonā, kurā galds izveidots, Rumi ir atvērts un redzams ekrānā?
 - Vai kods ir pareizs?
-- Daži mobilie tīkli neļauj diviem telefoniem savienoties. Pieslēdz vienu no tiem Wi-Fi un mēģini vēlreiz. Arī daži biroju un skolu tīkli to
-  neļauj: tur izmanto mobilos datus.
+- Daži mobilie, biroju un skolu tīkli neļauj ierīcēm savienoties tieši. Tad Rumi izmanto apkārtceļu, un apsēsties pie galda var ilgt dažas
+  sekundes ilgāk. Ja nekas nenotiek arī pēc pusminūtes, pamēģini citu tīklu.
 
 ## Kas aiziet no tavas ierīces
 
 - Spēlē ar botiem: nekas.
-- Vārdi un gājieni šifrēti iet tieši no drauga pie drauga. Spēles servera nav.
+- Vārdi un gājieni šifrēti iet tieši no drauga pie drauga. Spēles servera nav. Ja tīkls neļauj savienoties tieši, tie iet caur publiskajām
+  satikšanās vietām, un tās tos nevar izlasīt.
 - Lai atrastu cita citu, ierīces izmanto publiskas satikšanās vietas internetā. Tās redz tavu interneta adresi un to, ka kāds meklē galdu, bet
   ne tavu vārdu un ne spēli. Kas tādu vietu uztur vai tur lasa līdzi, varētu uzzināt četrus burtus, redzēt šīs adreses un apsēsties pie galda
   tāpat kā jebkurš, kam ir kods.
@@ -76,13 +77,14 @@ without internet once the page is open. Close the page to take a break: the game
 
 - Is Rumi open, and on the screen, on the phone that started the table?
 - Is the code right?
-- Some mobile networks don't let two phones connect to each other. Put one of them on Wi-Fi, then try again. Some office and school networks don't
-  either: use mobile data there.
+- Some mobile, office and school networks don't let devices connect directly. Then Rumi takes a way round, and sitting down can take a few seconds
+  longer. If nothing happens after half a minute, try another network.
 
 ### What leaves your device
 
 - In a game with bots: nothing.
-- Names and moves go straight from friend to friend, encrypted. There is no game server.
+- Names and moves go straight from friend to friend, encrypted. There is no game server. If a network doesn't let them connect directly, they go
+  through the public meeting points below, which can't read them.
 - To find each other, the devices ask public meeting points on the internet. Those see your internet address and that somebody looks for a table, not
   your name and not the game. Whoever runs one, or reads along there, could work out the four letters, and then see those
   addresses and sit down like anybody who has the code.
