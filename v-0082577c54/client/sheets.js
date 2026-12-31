@@ -3,7 +3,7 @@
 import { html, useLayoutEffect, useRef } from '../vendor/preact.js';
 import { Cards } from './guide.js';
 import { TEXTS, language, t } from './language.js';
-import { Choices, GameSettings, HowToJoin, Swatches } from './lobby.js';
+import { Choices, ClothRow, GameSettings, HowToJoin } from './lobby.js';
 import { Button, CopyButton, Cup, Icon, Letters, LineDown, QrCode, Rich, Tile, useClock } from './parts.js';
 import { friendsHost, inviteLink } from './place.js';
 import { lineWords, players, whenFreeWords } from './words.js';
@@ -126,7 +126,7 @@ function Menu({ game, close, openSheet }) {
           ${state.phase === 'roundOver' && html`<${GameSettings} game=${game} />`}
           ${playing && level && html`<div class="row"><span class="setting">${t.settings.botLevel}<small>${t.settings.fixed}</small></span><strong>${t.settings.levels[level]}</strong></div>`}
           ${playing && html`<div class="row"><span class="setting">${t.settings.time}<small>${t.settings.fixed}</small></span><strong>${t.settings.timeLong[state.settings.turnSeconds]}</strong></div>`}
-          <div class="row"><span>${t.settings.tablecloth}</span><${Swatches} game=${game} /></div>
+          <${ClothRow} game=${game} />
           <${LanguageRow} game=${game} />
         </div>
         <${Button} icon="door" onClick=${() => openSheet({ name: 'leave' })}>${level ? t.common.leaveGame : t.common.leaveTable}<//>
@@ -239,7 +239,7 @@ function AllTheRules({ game, close }) {
         <p>${rules.jokerIs}</p>
         <${Example} tiles="o9 J o11" label=${rules.jokerExample} />
         <p>${rules.jokerFree}</p>
-        <p>${rules.jokerNew}</p>
+        <p>${rules.jokerLeaves}</p>
 
         <h3>${rules.clock}</h3>
         <p>${rules.clockLasts}</p>

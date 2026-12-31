@@ -6,7 +6,7 @@ const MAX_UNSENT = 1024 * 1024; // a phone that takes no data for this long is g
 // What a seated member may ask of their room. Each returns null or an error.
 const SEATED = {
   settings: (room, id, message) => room.changeSettings(id, message),
-  start: (room) => room.start(),
+  start: (room, id) => room.start(id),
   ready: (room, id, message) => room.ready(id, message.ready),
   draft: (room, id, message) => room.draft(id, message),
   end: (room, id, message) => room.end(id, message),

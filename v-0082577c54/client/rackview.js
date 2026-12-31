@@ -17,13 +17,13 @@ function cellsFor({ hand, held, target }) {
   return hand.map((id) => (held.includes(id) ? { slot: id } : id));
 }
 
-/** Ready sets by cell. A tile held over the rack counts as if it were already there. */
-function brackets(cells, countHeld) {
+/** Ready sets by cell. A tile held over the rack counts as if it were already there. Jokers wait until I have `opened`. */
+function brackets(cells, countHeld, opened) {
   const found = [];
   let start = 0;
   let run = [];
   const flush = () => {
-    for (const set of readySets(run)) found.push({ start: start + set.start, end: start + set.end, points: set.points, tiles: run.slice(set.start, set.end) });
+    for (const set of readySets(run, { jokers: opened })) found.push({ start: start + set.start, end: start + set.end, points: set.points, tiles: run.slice(set.start, set.end) });
     run = [];
   };
   cells.forEach((cell, i) => {
@@ -50,12 +50,12 @@ function pieces({ start, end }, columns) {
 
 const labelWidth = (words) => Math.max(100, words.length * 7.2); // px that "Play 33 points" takes, with a little air
 
-export function Rack({ grid, hand, held, target, selected, fresh, cursor, armed, onTile, onLay, onEmpty }) {
+export function Rack({ grid, hand, held, target, selected, fresh, cursor, armed, opened, onTile, onLay, onEmpty }) {
   const cells = cellsFor({ hand, held, target });
   const { tile, gap, columns, rows, rowPitch } = grid;
   const width = columns * (tile + gap) - gap;
   const high = tileHeight(tile);
-  const ready = brackets(cells, target?.kind === 'rack');
+  const ready = brackets(cells, target?.kind === 'rack', opened);
 
   return html`
     <div class="rack ${target?.kind === 'rack' ? 'target' : ''}" role="group" aria-label=${t.play.yourTiles} onClick=${onEmpty}

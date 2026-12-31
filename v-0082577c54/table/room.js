@@ -202,6 +202,7 @@ export class Room {
   // ---- Between rounds
 
   changeSettings(memberId, { turnSeconds = this.settings.turnSeconds, rounds = this.settings.rounds, cloth = this.settings.cloth }) {
+    if (!this.#leads(memberId)) return refuse('HOST_ONLY');
     const changed = {
       ...(turnSeconds !== this.settings.turnSeconds && { turnSeconds }),
       ...(rounds !== this.settings.rounds && { rounds }),
@@ -214,7 +215,8 @@ export class Room {
     return null;
   }
 
-  start() {
+  start(memberId = this.hostId) {
+    if (!this.#leads(memberId)) return refuse('HOST_ONLY');
     if (this.phase === 'playing') return refuse('NOT_NOW');
     if (this.#connected().length < MIN_PLAYERS) return refuse('NEED_PLAYERS');
     this.#deal();
@@ -383,6 +385,11 @@ export class Room {
     return !plays(member.id) || plays(memberId) || !this.#anyPlayerHere;
   }
 
+  /** Whether this member decides when a game begins and how it is played: the host, and on a server, which has none, everyone. */
+  #leads(memberId) {
+    return this.hostId === null || memberId === this.hostId;
+  }
+
   get #anyPlayerHere() {
     return this.round.order.some((id) => this.members.get(id).connected);
   }
@@ -428,11 +435,12 @@ export class Room {
     this.match = { ...this.match, over: true, winnerIds };
   }
 
-  /** Deals if everyone here is ready. Somebody who just played, is away and hadn't said so is waited for a while. */
+  /** Deals if everyone here is ready, and never without the host. Somebody who just played, is away and hadn't said so is waited for a while. */
   #dealIfEveryoneIsReady() {
     if (this.phase !== 'roundOver') return;
     const here = this.#connected();
-    if (here.length < MIN_PLAYERS || !here.every((member) => member.ready)) {
+    const host = this.members.get(this.hostId);
+    if (here.length < MIN_PLAYERS || !here.every((member) => member.ready) || (host && !host.ready)) {
       this.autoDealAt = null;
       return;
     }

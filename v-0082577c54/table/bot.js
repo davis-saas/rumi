@@ -1,11 +1,10 @@
 // What a bot would do: the head only. It is given what a player at the table can see, and gives back the table it would
 // leave. It keeps no memory and rolls no dice, so the same position always gets the same answer.
 
-import { analyzeSet, misplacedJoker, normalizeSet, sortByColor, validateTurn, COLORS } from '../shared/rules.js';
+import { analyzeSet, normalizeSet, sortByColor, validateTurn } from '../shared/rules.js';
 import { arrange } from './arrange.js';
-import { Search, countTiles, isJoker, cellOf } from './search.js';
+import { Search, countTiles, isJoker } from './search.js';
 
-const TRIES = 6; // how many plans that break the joker rule are looked at
 const ENOUGH = 700_000; // ways looked at, about 25 ms on a computer: from here on no new search begins
 const NEWEST = 10; // how many sets the medium level looks at when it rearranges: of a big table, those that came last
 
@@ -27,83 +26,25 @@ function handOf({ rack }, table) {
   return rack.filter((id) => !laid.has(id));
 }
 
-/** Lays as many tiles as it can, with the whole table rearranged if that helps. */
-function hard(turn) {
-  const { rack, board, opened } = turn;
-  const search = new Search();
-  if (!opened) {
-    const counts = countTiles([], rack);
-    const plan = findPlan(search, counts, { opening: true });
-    return plan && [...board, ...arrange(counts, plan)];
-  }
+/** What may be laid now: no jokers in a first move. */
+const usable = ({ rack, opened }) => (opened ? rack : rack.filter((id) => !isJoker(id)));
 
-  const counts = countTiles(board, rack);
-  const banned = new Set();
-  let best = null; // the best table that is allowed, once the best plan of all isn't
-  let floor = 0;
-  for (let i = 0; i < TRIES && (i === 0 || search.work < ENOUGH); i++) {
-    const plan = findPlan(search, counts, { banned, floor });
-    if (!plan) break;
-    const after = arrange(counts, plan);
-    if (verdict(turn, after).ok) return after;
-    const mended = mend(turn, after);
-    if (mended) return mended;
-    if (i === 0) {
-      // With every joker left where it is something nearly always stands. From now on only better plans are of interest.
-      const still = countTiles(board, rack, true);
-      const safe = findPlan(search, still);
-      const table = safe && arrange(still, safe);
-      if (table && verdict(turn, table).ok) [best, floor] = [table, safe.worth];
-    }
-    for (const place of misplaced(turn, after)) banned.add(place);
-  }
-  return best;
+/** Lays as many tiles as it can, with the whole table rearranged if that helps. A first move leaves the table as it is. */
+function hard(turn) {
+  const { board, opened } = turn;
+  const counts = countTiles(opened ? board : [], usable(turn));
+  const plan = findPlan(new Search(), counts, { opening: !opened });
+  return plan && [...(opened ? [] : board), ...arrange(counts, plan)];
 }
 
 /** Looks a second time if ways were dropped: those that can't get better than the first plan are out of the way by then. */
-function findPlan(search, counts, options = {}) {
+function findPlan(search, counts, options) {
   const plan = search.best(counts, options);
   if (!plan || !search.cut || plan.worth === Infinity || search.work > ENOUGH) return plan;
   return search.best(counts, { ...options, floor: plan.worth }) ?? plan;
 }
 
-/** Where jokers lie that may not lie there, as places for Search. Those that stayed where they were are not to blame. */
-function misplaced({ board }, after) {
-  const places = placesOfJokers(after[misplacedJoker({ before: board, after })] ?? []);
-  const home = new Set(board.flatMap(placesOfJokers));
-  const moved = places.filter((place) => !home.has(place));
-  return moved.length > 0 ? moved : places;
-}
-
-function placesOfJokers(ids) {
-  if (!ids.some(isJoker)) return [];
-  const { kind, values } = analyzeSet(ids);
-  const color = COLORS.indexOf(ids.find((id) => !isJoker(id))[0]);
-  return ids.flatMap((id, i) => (!isJoker(id) ? [] : [kind === 'run' ? cellOf(color, values[i]) : -values[i]]));
-}
-
 const withSet = (table, at, ids) => table.map((set, i) => (i === at ? ids : set));
-const face = (id) => id.slice(0, id.indexOf('-'));
-
-/**
- * A freed joker may not lie with a whole old set. Often it is enough to cut the new set in two, or to swap one of its
- * tiles with its twin elsewhere on the table. Returns null if it isn't.
- */
-function mend(turn, after) {
-  const wrong = misplacedJoker({ before: turn.board, after });
-  if (wrong < 0) return null;
-  const set = after[wrong];
-  const tries = [];
-  for (let cut = 3; cut <= set.length - 3; cut++) tries.push([...withSet(after, wrong, set.slice(0, cut)), set.slice(cut)]);
-  for (const id of set) {
-    if (isJoker(id)) continue;
-    for (const twin of after.flat()) {
-      if (twin === id || face(twin) !== face(id)) continue;
-      tries.push(after.map((ids) => ids.map((one) => (one === id ? twin : one === twin ? id : one))));
-    }
-  }
-  return tries.find((sets) => verdict(turn, sets).ok) ?? null;
-}
 
 /**
  * Plays like a good friend: lays what it has, adds what fits, and rearranges one or two sets at a time, as often as that
@@ -155,7 +96,7 @@ function idea(turn, table, choices, search) {
 function easy(turn) {
   const { rack, board, opened } = turn;
   const notices = attention([...rack, ...board.flat()]);
-  const counts = countTiles([], rack);
+  const counts = countTiles([], usable(turn));
   const plan = new Search().best(counts, { opening: !opened });
   const own = plan ? arrange(counts, plan) : [];
   if (plan?.worth === Infinity) return [...board, ...own];

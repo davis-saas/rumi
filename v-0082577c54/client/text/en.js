@@ -154,6 +154,7 @@ export const en = {
     deck: (n, jokers) => `${n} tiles, with ${jokers} jokers`,
     botsPlayFair: 'They play by the same rules as you and can’t see your tiles.',
     deal: 'Deal the tiles',
+    hostDeals: (name) => `${name} hosts this table and starts the game.`, // to the guests
     waiting: 'Waiting for a friend to sit down.',
     awayAlone: (names) => `${areAway(names)}. You need two people to deal.`,
     awayNoTiles: (names) => `${areAway(names)} and won’t get tiles.`,
@@ -201,8 +202,7 @@ export const en = {
 
   /** Under a set that isn't right yet. There is little room: the words make the set wider. */
   note: {
-    jokerMoves: 'Joker must move',
-    newSet: 'Needs a new set',
+    freeJoker: 'Put it in a set',
     twoMore: 'Needs 2 more',
     oneMore: 'Needs one more',
     number: 'Needs a number',
@@ -220,11 +220,9 @@ export const en = {
     tapSet: 'Now tap a set, or the cloth for a new set.',
     tapCloth: 'Now tap the cloth to make a new set.',
     jokerFree: 'The joker is free', // title
-    jokerFreeLine: 'It has to go in a new set. Add two tiles.',
+    jokerFreeLine: 'Put it wherever it fits.',
     jokersFree: (n) => `${n} jokers are free`, // title
-    jokersFreeLine: 'They have to go in new sets. Add tiles.',
-    jokerStays: 'The joker can’t stay there', // title
-    jokerStaysLine: 'Free joker: it has to go in a new set.',
+    jokersFreeLine: 'Put them wherever they fit.',
     unfinished: (n) => (n === 1 ? 'One set isn’t finished' : `${n} sets aren’t finished`), // title
     finishOne: (note) => `${note}. Finish it or undo.`, // `note` is one of those above
     finishAll: 'Finish them or put all back.',
@@ -235,8 +233,8 @@ export const en = {
     drawingUndoes: 'Nothing played yet. Drawing undoes your moves.',
     passingUndoes: 'Nothing played yet. Passing undoes your moves.',
     lastPass: 'Everyone else has passed. If you pass too, the game ends.',
-    firstOrDraw: 'Lay down 30 points from your rack, or draw.',
-    firstOrPass: 'Lay down 30 points from your rack, or pass.',
+    firstOrDraw: 'Lay down 30 points without jokers, or draw.',
+    firstOrPass: 'Lay down 30 points without jokers, or pass.',
     playOrDraw: 'Play a tile or draw one.',
     playOrPass: 'The pile is empty. Play a tile or pass.',
   },
@@ -247,7 +245,7 @@ export const en = {
     nextAfter: (friend) => `You’re next after ${friend ?? 'them'}`,
     inTurns: (n) => `You play in ${n} turns`,
     armed: 'The marked sets go down when your turn starts.',
-    arrangeFirst: 'Arrange your tiles in sets. You need 30 points.',
+    arrangeFirst: 'Arrange your sets. You need 30, without jokers.',
     points: (n) => `${points(n)}. A first move needs 30.`,
     ready: (n) => `${count(n, 'set')} ready to play.`,
     arrange: 'Arrange your tiles while you wait.',
@@ -283,7 +281,7 @@ export const en = {
     starts: (who, num) => (who === null
       ? `You drew the highest tile, ${num}, and start`
       : `${who} drew the highest tile, ${num}, and starts`),
-    firstMove: (name, jokers = 0) => `${name} made a first move${jokers === 0 ? '' : ` with ${someJokers(jokers)}`}`,
+    firstMove: (name) => `${name} made a first move`,
     played: (name, n, jokers) => `${name} played ${tilesWith(n, jokers)}`,
     drew: (name, n) => `${name} drew ${oneOrMore(n)}`,
     youDrew: (tile) => `You drew ${aTile(tile)}`,
@@ -302,6 +300,7 @@ export const en = {
   refused: {
     NOT_YOUR_TURN: 'Wait for your turn. You can arrange your tiles now.',
     FIRST_MOVE: 'Your first move uses only your own tiles. Make new sets.',
+    FIRST_MOVE_JOKER: 'No jokers in your first move. You can use them from your next turn on.',
     TABLE_TILE: 'Tiles from the table stay on the table.',
   },
 
@@ -315,10 +314,11 @@ export const en = {
     seatFreed: 'Your seat was freed. Sit down again to get a new one.',
     seatFreedAway: 'Your seat was freed while you were away. Sit down again to get a new one.',
     NEED_PLAYERS: 'You need two people at the table to deal.',
+    HOST_ONLY: 'Only the host of this table can do that.',
     BAD_SET: 'One set on the table isn’t finished.',
     FIRST_MOVE_TOO_LOW: 'A first move needs 30 points.',
     FIRST_MOVE_TOUCHED_TABLE: 'Make your first move with your own tiles only.',
-    JOKER_NEEDS_NEW_SET: 'A joker from the table has to go into a new set.',
+    FIRST_MOVE_JOKER: 'A first move can’t have jokers in it.',
     NO_TILES_PLAYED: 'Play at least one tile, or draw.',
     NO_LINE: 'Can’t reach the table right now. Check your connection and try again.',
     other: 'That didn’t work. Try again.',
@@ -525,7 +525,7 @@ export const en = {
       },
       first: {
         title: 'First move: 30 or more',
-        line: '30 points, all from your own rack.',
+        line: 'From your own rack, without jokers.',
         says: 'Red 10, blue 10 and black 10 go from your rack to the table: 10 plus 10 plus 10 is 30.',
       },
       table: {
@@ -569,7 +569,7 @@ export const en = {
     dealTiles: 'Up to four people play with 106 tiles, and 2 of those are jokers. Five or six play with 160, and 4 are jokers.',
 
     first: 'Your first move',
-    firstLine: 'Lay down new sets worth 30 points or more in total, all from your own rack. A tile is worth its number. A joker is worth the tile it stands for. You can’t touch the rest of the table yet.',
+    firstLine: 'Lay down new sets worth 30 points or more in total, all from your own rack and without jokers. A tile is worth its number. You can’t touch the rest of the table yet.',
 
     turn: 'Every turn',
     turnPlay: 'Play at least one tile, or draw one from the pile. You may draw even when you could play.',
@@ -581,16 +581,16 @@ export const en = {
     tableWhole: 'When you end your turn, every set has to be whole and no tile left over. Tiles from the table never go to your rack.',
 
     jokers: 'Jokers',
-    jokerIs: 'A joker stands for one exact tile and stays that tile while it lies there. This one is the orange 10:',
+    jokerIs: 'A joker can be any tile. This one is the orange 10:',
     jokerExample: 'Orange 9, joker, orange 11',
-    jokerFree: 'After your first move you can free it. Put the real tile in its place, or move tiles so that its set holds without it. In a group of three, either missing colour will do.',
-    jokerNew: 'A free joker can be any tile again. You have to play it in the same turn, in a new set. It can’t join a set that was already there. As always, you also play a tile from your rack.',
+    jokerFree: 'After your first move a joker can go into any set, old or new. That goes for the jokers on the table too: take one and use it somewhere else, as any tile you like.',
+    jokerLeaves: 'The set it leaves has to hold without it, for example because you put the real tile in its place. A joker from the table can’t go to your rack, and as always you also play a tile from your rack.',
 
     clock: 'The clock',
     clockLasts: 'A turn lasts one minute, unless your table chose another time. When it runs out:',
     clockNothing: 'You played nothing: you draw a tile.',
     clockComplete: 'Your move is complete: it counts.',
-    clockUnfinished: 'Your move isn’t finished or allowed yet, for example a set is unfinished, a first move is under 30, or a free joker has no new set: everything goes back and you draw 3.',
+    clockUnfinished: 'Your move isn’t finished or allowed yet, for example a set is unfinished or a first move is under 30: everything goes back and you draw 3.',
     clockBots: 'If you close the page, the game waits until you are back.',
     clockAway: 'If you close the page or lose the connection, your turns last 20 seconds at most, even without a time limit.',
     clockAwayHost: 'If the host does, the game waits.', // after clockAway

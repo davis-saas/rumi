@@ -36,8 +36,8 @@ export const FALLBACK = relay ? [] : TRACKERS; // asked as well if the relays di
 
 /** Only pages with the same one can find each other. */
 export const APP = 'rumi-table-v1';
-/** Goes up when the messages between pages change. Pages with different numbers tell their players to load the page again. */
-export const PROTOCOL = 1;
+/** Goes up when the messages between pages change, or the rules of the game. Pages with different numbers tell their players to load the page again. */
+export const PROTOCOL = 2;
 
 export const MAX_PEERS = 12; // six players, and their old connections that nobody has noticed the end of
 export const LARGEST_MESSAGE = 16 * 1024; // what the host takes. A guest never has more to say.

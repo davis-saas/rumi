@@ -26,7 +26,13 @@ function chooseNext(event) {
   next.click();
 }
 
-export function Swatches({ game }) {
+/** The same cloth for everyone at the table, so only who may change it needs to see this. */
+export function ClothRow({ game }) {
+  const { state } = game.view;
+  return players.iLead(state) && html`<div class="row"><span>${t.settings.tablecloth}</span><${Swatches} game=${game} /></div>`;
+}
+
+function Swatches({ game }) {
   const { cloth } = game.view.state.settings;
   return html`
     <div class="swatches" role="radiogroup" aria-label=${t.settings.tablecloth} onKeyDown=${chooseNext}>
@@ -47,10 +53,11 @@ const numbers = (list, long) => list.map((n) => ({ value: n, short: n, long: lon
 
 const seatedAt = (state) => Math.max(2, players.here(state).length);
 
-/** The settings that change how the game is played. Fixed while a game is on. */
+/** The settings that change how the game is played. Fixed while a game is on. Guests of a host only read them. */
 export function GameSettings({ game }) {
   const { state, level } = game.view;
   const { turnSeconds, rounds } = state.settings;
+  const mine = players.iLead(state);
   return html`
     ${level && html`
       <div class="row"><span class="setting">${t.settings.bots}</span>
@@ -59,9 +66,13 @@ export function GameSettings({ game }) {
         <${Choices} label=${t.settings.howWell} items=${LEVELS.map((value) => ({ value, short: t.settings.levels[value], long: t.settings.levels[value] }))}
           chosen=${level} choose=${(value) => game.changeBots({ level: value })} /></div>`}
     <div class="row"><span class="setting">${t.settings.time}<small>${t.settings.timeNote}</small></span>
-      <${Choices} label=${t.settings.time} items=${turnChoices()} chosen=${turnSeconds} choose=${(value) => game.changeSettings({ turnSeconds: value })} /></div>
-    <div class="row"><span class="setting">${t.settings.rounds}<small>${roundWords(rounds, seatedAt(state))}</small></span>
-      <${Choices} label=${t.settings.rounds} items=${numbers(ROUNDS, t.settings.roundCount)} chosen=${rounds} choose=${(n) => game.changeSettings({ rounds: n })} /></div>`;
+      ${mine
+        ? html`<${Choices} label=${t.settings.time} items=${turnChoices()} chosen=${turnSeconds} choose=${(value) => game.changeSettings({ turnSeconds: value })} />`
+        : html`<strong>${t.settings.timeLong[turnSeconds]}</strong>`}</div>
+    <div class="row"><span class="setting">${t.settings.rounds}${mine && html`<small>${roundWords(rounds, seatedAt(state))}</small>`}</span>
+      ${mine
+        ? html`<${Choices} label=${t.settings.rounds} items=${numbers(ROUNDS, t.settings.roundCount)} chosen=${rounds} choose=${(n) => game.changeSettings({ rounds: n })} />`
+        : html`<strong>${roundWords(rounds, seatedAt(state))}</strong>`}</div>`;
 }
 
 /** What friends have to do to get here. */
@@ -74,7 +85,7 @@ function Settings({ game }) {
     <div class="rows">
       <${GameSettings} game=${game} />
       ${!game.view.level && html`<div class="row deck"><span>${t.settings.tilesFor(seated)}</span><strong>${t.settings.tiles(deck.tiles, deck.jokers)}</strong></div>`}
-      <div class="row"><span>${t.settings.tablecloth}</span><${Swatches} game=${game} /></div>
+      <${ClothRow} game=${game} />
     </div>`;
 }
 
@@ -115,10 +126,18 @@ function Stage({ state, openSheet, heading, title, note, back, children }) {
     </div>`;
 }
 
+/** The host deals. Guests see who they wait for. */
 function Deal({ game }) {
   const { state, line } = game.view;
   const enough = players.here(state).length >= 2;
   const why = enough ? awayWords(state) : aloneWords(state);
+  if (!players.iLead(state)) {
+    return html`
+      <div class="stack bottom deal">
+        ${why && html`<p class="why">${why}</p>`}
+        <p class="why" role="status">${t.lobby.hostDeals(players.host(state).name)}</p>
+      </div>`;
+  }
   const ready = enough && line === 'up';
   return html`
     <div class="stack bottom deal">

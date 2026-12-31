@@ -134,7 +134,7 @@ function Waiting({ view }) {
   return say(me.ready && waiting.length ? t.over.waitingFor(namesOf(waiting)) : readyWords, awayWords(state));
 }
 
-/** The way to the next game: everyone says when they are ready, or somebody starts it. */
+/** The way to the next game: everyone says when they are ready, or the host starts it. */
 function NextWithFriends({ game, openSheet }) {
   const { state, line } = game.view;
   const { match } = state;
@@ -153,8 +153,8 @@ function NextWithFriends({ game, openSheet }) {
       <${Button} kind=${ready ? 'soft' : 'gold'} class="tall" icon=${ready ? 'check' : undefined} disabled=${!up}
         aria-pressed=${ready ? 'true' : 'false'} onClick=${pressReady}>${match.over ? t.over.playAgain : t.over.ready}<//>
       <div class="pair">
-        <${Button} disabled=${players.here(state).length < 2 || !up}
-          onClick=${match.over ? () => openSheet({ name: 'again' }) : game.start}>${t.over.startNow}<//>
+        ${players.iLead(state) && html`<${Button} disabled=${players.here(state).length < 2 || !up}
+          onClick=${match.over ? () => openSheet({ name: 'again' }) : game.start}>${t.over.startNow}<//>`}
         <${Button} onClick=${() => openSheet({ name: 'leave' })}>${t.over.leave}<//>
       </div>
     </div>`;

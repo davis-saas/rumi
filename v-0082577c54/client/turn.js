@@ -7,11 +7,12 @@
 //   past   earlier versions of `sets`, for undo
 
 import {
-  COLORS, FIRST_MOVE_POINTS, analyzeSet, misplacedJoker, normalizeSet, parseTile, placeTile, readySets, validateTurn,
+  FIRST_MOVE_POINTS, analyzeSet, normalizeSet, parseTile, placeTile, readySets, validateTurn,
 } from '../shared/rules.js';
 import { t as text } from './language.js';
 
 const tilesOf = (sets) => sets.map((s) => s.tiles);
+const isJoker = (id) => parseTile(id).joker;
 export const sameSets = (a, b) =>
   a.length === b.length && a.every((s, i) => s.id === b[i].id && s.tiles.join() === b[i].tiles.join());
 
@@ -61,6 +62,11 @@ export function mayJoin(turn, setId) {
   return Boolean(set) && set.tiles.every((id) => turn.rack.includes(id));
 }
 
+/** Jokers have to wait until the first move is made. */
+export function mayLay(turn, tiles) {
+  return turn.opened || !tiles.some(isJoker);
+}
+
 export function mayReturn(turn, tiles) {
   return tiles.every((id) => turn.rack.includes(id));
 }
@@ -75,107 +81,47 @@ export function placeTiles(ids, tiles, index = ids.length) {
   let sets = [ids];
   for (const tile of tiles) {
     const at = sets.findIndex((s) => placeTile(s, tile).every(analyzeSet));
-    if (at < 0) return [raw];
+    if (at < 0) return asTwoSets(ids, tiles) ?? [raw];
     sets = [...sets.slice(0, at), ...placeTile(sets[at], tile), ...sets.slice(at + 1)];
   }
   return sets;
 }
 
-// ---- jokers ----
-// A joker on the table stands for one exact tile. When a drop takes its place away, it steps out of the set and
-// waits beside it as a set of its own, ready for the new set it has to go into.
-
-const EVERY_TILE = COLORS.flatMap((color) => Array.from({ length: 13 }, (_, i) => `${color}${i + 1}-any`));
-
-const withTile = (ids, joker, tile) => ids.map((id) => (id === joker ? tile : id));
-
-/** The tiles a joker may stand for in a set. */
-const standsFor = (ids, joker) => EVERY_TILE.filter((tile) => analyzeSet(withTile(ids, joker, tile)));
-
-const homeOf = (turn, id) => turn.board.find((s) => s.tiles.includes(id));
-const isTableJoker = (turn, id) => parseTile(id).joker && homeOf(turn, id) !== undefined;
-
-/** A set made this turn: no set from the start of the turn lies in it whole. Same test as in the rules. */
-function isNewSet(turn, ids) {
-  return !turn.board.some((old) => old.tiles.every((id) => parseTile(id).joker || ids.includes(id)));
-}
-
-/** Whether a table joker is still the same tile, beside one it lay with. */
-function isUnchanged(turn, joker, ids) {
-  const home = homeOf(turn, joker).tiles;
-  if (!home.some((id) => !parseTile(id).joker && ids.includes(id))) return false;
-  return standsFor(home, joker).some((tile) => analyzeSet(withTile(ids, joker, tile)));
-}
-
-/** Whether a table joker is right in this set: unchanged, or in a new set. */
-const sitsRight = (turn, joker, ids) => isNewSet(turn, ids) || isUnchanged(turn, joker, ids);
-
-/** Whether this is a finished set in which every table joker passes `test`. */
-const isRight = (turn, ids, test = sitsRight) =>
-  analyzeSet(ids) !== null && ids.every((id) => !isTableJoker(turn, id) || test(turn, id, ids));
-
-function tableIsRight(turn, sets) {
-  return sets.every((ids) => analyzeSet(ids)) && misplacedJoker({ before: tilesOf(turn.board), after: sets }) < 0;
-}
-
-/** These tiles in an order that isRight, or null. An order that already is one is kept. */
-function asOneSet(turn, ids, test = sitsRight) {
-  if (isRight(turn, ids, test)) return ids;
-  if (!normalizeSet(ids)) return null; // no order makes a set of them
-  let rows = [ids.filter((id) => !parseTile(id).joker).sort((a, b) => parseTile(a).num - parseTile(b).num)];
-  for (const joker of ids.filter((id) => parseTile(id).joker)) {
-    const places = Array.from({ length: rows[0].length + 1 }, (_, i) => rows[0].length - i); // the high end first
-    rows = rows.flatMap((row) => places.map((at) => [...row.slice(0, at), joker, ...row.slice(at)]));
-  }
-  return rows.find((row) => isRight(turn, row, test)) ?? null;
-}
-
-/** The same as two sets: one straight cut through `ids`, each new tile on the side where it fits. No joker changes. */
-function asTwoSets(turn, ids, tiles) {
+/** One straight cut through `ids`, with each new tile on the side where it fits, or null. */
+function asTwoSets(ids, tiles) {
   if (tiles.length > 4) return null; // that many make sets of their own
   for (let cut = 1; cut < ids.length; cut++) {
     for (let sides = 0; sides < 2 ** tiles.length; sides++) {
-      const left = asOneSet(turn, [...ids.slice(0, cut), ...tiles.filter((_, i) => sides & (1 << i))], isUnchanged);
-      const right = left && asOneSet(turn, [...tiles.filter((_, i) => !(sides & (1 << i))), ...ids.slice(cut)], isUnchanged);
+      const left = normalizeSet([...ids.slice(0, cut), ...tiles.filter((_, i) => sides & (1 << i))]);
+      const right = left && normalizeSet([...tiles.filter((_, i) => !(sides & (1 << i))), ...ids.slice(cut)]);
       if (right) return [left, right];
     }
   }
   return null;
 }
 
+const isTableJoker = (turn, id) => isJoker(id) && turn.board.some((s) => s.tiles.includes(id));
+
 /**
- * Like placeTiles, but tries harder, and minds the jokers from the table: they keep standing for their tile if they
- * can, and step out if that tile takes their place. Returns { sets, freed }.
+ * Like placeTiles, but if the set has no room left for a joker from the table, that joker steps out of it. It waits beside
+ * the set, as a set of its own, until it is taken somewhere else. Returns { sets, freed }.
  */
 function placeAndFree(turn, ids, tiles, index = ids.length) {
-  const allRight = (sets) => sets.every((set) => isRight(turn, set));
   const sets = placeTiles(ids, tiles, index);
-  if (allRight(sets)) return { sets, freed: [] };
+  if (sets.every(analyzeSet) || tiles.every(isJoker)) return { sets, freed: [] }; // one joker never takes the place of another
 
-  let choices = [[]]; // which jokers step out: none, one, or more
+  let choices = [[]]; // which jokers step out: one, or more
   for (const joker of ids.filter((id) => isTableJoker(turn, id))) choices = [...choices, ...choices.map((some) => [...some, joker])];
-  choices.sort((a, b) => a.length - b.length);
-  const laid = [...ids.slice(0, index), ...tiles, ...ids.slice(index)];
-  const less = (list, freed) => list.filter((id) => !freed.includes(id));
-  for (const freed of choices) {
-    const one = asOneSet(turn, less(laid, freed));
-    if (one) return { sets: [one], freed };
+  for (const freed of choices.slice(1).sort((a, b) => a.length - b.length)) {
+    const smaller = placeTiles(ids.filter((id) => !freed.includes(id)), tiles);
+    if (smaller.every(analyzeSet)) return { sets: smaller, freed };
   }
-  for (const freed of choices) {
-    const rest = less(ids, freed);
-    const several = asTwoSets(turn, rest, tiles) ?? placeTiles(rest, tiles);
-    if (allRight(several)) return { sets: several, freed };
-  }
-  // A joker that may not stay on this set is marked. Anything else is left as it was dropped, unfinished.
-  return { sets: tiles.some((id) => isTableJoker(turn, id)) ? sets : [laid], freed: [] };
+  return { sets, freed: [] };
 }
 
-/** Whether tiles may be dropped on a set and leave it finished, with every joker where it is allowed. Other sets may be unfinished. */
+/** Whether tiles may be dropped on a set and leave it finished. Other sets may be unfinished. */
 export function welcomes(turn, set, tiles) {
-  if (!mayJoin(turn, set.id)) return false;
-  const { sets } = placeAndFree(turn, set.tiles, tiles);
-  if (sets.every((ids) => isRight(turn, ids))) return true;
-  return sets.every(analyzeSet) && misplacedIn(moveTiles(turn, tiles, { kind: 'set', id: set.id })) === null;
+  return mayJoin(turn, set.id) && mayLay(turn, tiles) && placeAndFree(turn, set.tiles, tiles).sets.every(analyzeSet);
 }
 
 /** Where the first of `tiles` would end up among `ids`, the rest of the set, if dropped at `index`. For the preview slot. */
@@ -185,21 +131,20 @@ export function landingIndex(turn, ids, tiles, index) {
   return first === 0 ? 0 : ids.indexOf(placed[first - 1]) + 1;
 }
 
-/** Takes tiles out of a set. A run cut in the middle becomes two runs if both halves can stand alone. */
-function without(turn, tiles, gone) {
-  const rest = tiles.filter((id) => !gone.has(id));
-  if (rest.length === 0) return [];
-  // Jokers look alike, so one that stays may also fill the place of one that goes.
-  const looksRight = (_, joker, row) => tiles.some((one) => isTableJoker(turn, one) && isUnchanged(turn, one, withTile(row, joker, one)));
-  const tidy = asOneSet(turn, rest) ?? asOneSet(turn, rest, looksRight);
-  if (tidy) return [tidy];
+/**
+ * Takes tiles out of a set. A run cut in the middle becomes two runs if both halves can stand alone. If they can't, a joker
+ * of the set may fill the hole.
+ */
+function without(tiles, gone) {
   const pieces = [[]];
   for (const id of tiles) {
     if (gone.has(id)) pieces.push([]);
     else pieces[pieces.length - 1].push(id);
   }
   const halves = pieces.filter((p) => p.length > 0);
-  return halves.length > 1 && halves.every(analyzeSet) ? halves : [rest];
+  if (halves.length === 0 || halves.every(analyzeSet)) return halves;
+  const rest = halves.flat();
+  return [normalizeSet(rest) ?? rest];
 }
 
 function freshId(turn, taken) {
@@ -226,44 +171,37 @@ function commit(turn, sets) {
  */
 export function moveTiles(turn, tiles, to) {
   if (tiles.length === 0 || !tiles.every((id) => mayMove(turn, id))) return turn;
-  if (to.kind === 'rack' && !mayReturn(turn, tiles)) return turn;
+  if (to.kind === 'rack' ? !mayReturn(turn, tiles) : !mayLay(turn, tiles)) return turn;
   const target = to.kind === 'set' ? turn.sets.find((s) => s.id === to.id) : null;
   if (to.kind === 'set' && (!target || !mayJoin(turn, to.id))) return turn;
 
   const gone = new Set(tiles);
-  /** The whole table after the move, with `place` deciding what the target or new set becomes. */
-  function tableWith(place) {
-    const taken = new Set([...turn.sets, ...turn.board].map((s) => s.id));
-    const sets = [];
-    const add = (id, pieces) => pieces.forEach((p, i) => sets.push({ id: i === 0 ? id : freshId(turn, taken), tiles: p }));
-    for (const set of turn.sets) {
-      if (set === target) add(set.id, place(set.tiles.filter((id) => !gone.has(id))));
-      else if (set.tiles.some((id) => gone.has(id))) add(set.id, without(turn, set.tiles, gone));
-      else sets.push(set);
-    }
-    if (to.kind === 'new') add(freshId(turn, taken), place([]));
-    return sets;
+  const taken = new Set([...turn.sets, ...turn.board].map((s) => s.id));
+  const sets = [];
+  const add = (id, pieces) => pieces.forEach((p, i) => sets.push({ id: i === 0 ? id : freshId(turn, taken), tiles: p }));
+  const place = (rest) => {
+    const { sets: placed, freed } = placeAndFree(turn, rest, tiles, to.index);
+    return [...placed, ...freed.map((joker) => [joker])];
+  };
+  for (const set of turn.sets) {
+    if (set === target) add(set.id, place(set.tiles.filter((id) => !gone.has(id))));
+    else if (set.tiles.some((id) => gone.has(id))) add(set.id, without(set.tiles, gone));
+    else sets.push(set);
   }
+  if (to.kind === 'new') add(freshId(turn, taken), place([]));
+  if (to.kind !== 'rack') return commit(turn, sets);
 
-  const plain = tableWith((rest) => placeTiles(rest, tiles, to.index));
-  if (to.kind === 'rack') {
-    // Taking back just what the last move laid down also mends what that move cut.
-    const before = turn.past[turn.past.length - 1];
-    const held = (sets) => tilesOf(sets).flat().sort().join();
-    return commit(turn, before && held(before) === held(plain) ? before : plain);
-  }
-  if (tableIsRight(turn, tilesOf(plain))) return commit(turn, plain);
-  return commit(turn, tableWith((rest) => {
-    const { sets, freed } = placeAndFree(turn, rest, tiles, to.index);
-    return [...sets, ...freed.map((joker) => [joker])];
-  }));
+  // Taking back just what the last move laid down also mends what that move cut.
+  const before = turn.past[turn.past.length - 1];
+  const held = (list) => tilesOf(list).flat().sort().join();
+  return commit(turn, before && held(before) === held(sets) ? before : sets);
 }
 
-/** Lays every finished set that sits side by side on the rack, as one step. */
+/** Lays every finished set that sits side by side on the rack, as one step. Before the first move those without jokers. */
 export function layReady(turn, order) {
   const played = new Set(playedTiles(turn));
   const inHand = order.filter((id) => turn.rack.includes(id) && !played.has(id));
-  return laySets(turn, readySets(inHand).map((r) => inHand.slice(r.start, r.end)));
+  return laySets(turn, readySets(inHand, { jokers: turn.opened }).map((r) => inHand.slice(r.start, r.end)));
 }
 
 export function laySets(turn, groups) {
@@ -282,15 +220,13 @@ export function putBack(turn) {
 }
 
 /**
- * { canEnd, reason, played, points, changed, unfinished: [set ids], misplaced, freeJokers: [set ids], freeJoker }
- * misplaced   the set holding a freed joker that may not stay there, or null
- * freeJokers  the sets that are nothing but a joker from the table, waiting for a new set. freeJoker is the first, or null
+ * { canEnd, reason, played, points, changed, unfinished: [set ids], freeJokers: [set ids] }
+ * freeJokers  the sets that are nothing but jokers from the table, which have to go somewhere before the turn can end
  */
 export function turnStatus(turn) {
   const before = tilesOf(turn.board);
   const after = tilesOf(turn.sets);
   const verdict = validateTurn({ before, after, rack: turn.rack, opened: turn.opened });
-  const freeJokers = turn.sets.filter((s) => s.tiles.every((id) => isTableJoker(turn, id))).map((s) => s.id);
   return {
     canEnd: verdict.ok,
     reason: verdict.ok ? null : verdict.reason,
@@ -298,18 +234,8 @@ export function turnStatus(turn) {
     points: verdict.points,
     changed: !sameSets(turn.board, turn.sets),
     unfinished: turn.sets.filter((s) => !analyzeSet(s.tiles)).map((s) => s.id),
-    misplaced: turn.opened ? misplacedIn(turn) : null,
-    freeJokers,
-    freeJoker: freeJokers[0] ?? null,
+    freeJokers: turn.sets.filter((s) => s.tiles.every((id) => isTableJoker(turn, id))).map((s) => s.id),
   };
-}
-
-function misplacedIn(turn) {
-  // The rules only judge a finished table, so every joker in an unfinished set is taken to get a new set of its own.
-  const whole = turn.sets.filter((s) => analyzeSet(s.tiles));
-  const waiting = turn.sets.filter((s) => !analyzeSet(s.tiles)).flatMap((s) => s.tiles.filter((id) => parseTile(id).joker));
-  const after = [...tilesOf(whole), ...waiting.map((joker) => [joker, 'r13-any', 'b13-any', 'k13-any'])];
-  return whole[misplacedJoker({ before: tilesOf(turn.board), after })]?.id ?? null;
 }
 
 /** What the one big button does right now. */
@@ -321,15 +247,14 @@ export function mainAction(turn, poolCount) {
 
 /** What sits ready on a rack, and whether it could be laid down as things stand. */
 export function readyPlan(rack, opened) {
-  const groups = readySets(rack);
+  const groups = readySets(rack, { jokers: opened });
   const points = groups.reduce((sum, g) => sum + g.points, 0);
   return { groups, points, playable: groups.length > 0 && (opened || points >= FIRST_MOVE_POINTS) };
 }
 
 /** The words under a set during my turn, or null if it is fine. */
 export function noteOn(status, set) {
-  if (set.id === status.misplaced) return text.note.jokerMoves;
-  if (status.freeJokers.includes(set.id)) return text.note.newSet;
+  if (status.freeJokers.includes(set.id)) return text.note.freeJoker;
   return unfinishedNote(set.tiles);
 }
 

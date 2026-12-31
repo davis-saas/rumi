@@ -175,6 +175,7 @@ export const lv = {
     deck: (n, jokers) => `${tiles(n)}, ${withJokers(jokers)}`,
     botsPlayFair: 'Boti spēlē pēc tiem pašiem noteikumiem un neredz tavus kauliņus.',
     deal: 'Dalīt kauliņus',
+    hostDeals: (name) => `Spēli rīko un sāks ${name}.`, // to the guests
     waiting: 'Gaidām, kad pie galda apsēdīsies draugs.',
     awayAlone: (names) => `${list(names)} ir prom. Lai dalītu, vajag vismaz divus spēlētājus.`,
     awayNoTiles: (names) => `${list(names)} ir prom un kauliņus nesaņems.`,
@@ -222,8 +223,7 @@ export const lv = {
 
   /** Under a set that isn't right yet. There is little room: the words make the set wider. */
   note: {
-    jokerMoves: 'Pārliec džokeru',
-    newSet: 'Jaunā komplektā',
+    freeJoker: 'Liec komplektā',
     twoMore: 'Vajag vēl 2',
     oneMore: 'Vajag vēl vienu',
     number: 'Vajag skaitli',
@@ -241,11 +241,9 @@ export const lv = {
     tapSet: 'Pieskaries komplektam vai galdautam.',
     tapCloth: 'Pieskaries galdautam un sāc jaunu komplektu.',
     jokerFree: 'Džokers ir brīvs', // title
-    jokerFreeLine: 'Tas jāliek jaunā komplektā. Pieliec 2 kauliņus.',
+    jokerFreeLine: 'Liec to, kur vien tas der.',
     jokersFree: (n) => `${n} džokeri ir brīvi`, // title
-    jokersFreeLine: 'Tie jāliek jaunos komplektos. Pieliec kauliņus.',
-    jokerStays: 'Džokers te nevar palikt', // title
-    jokerStaysLine: 'Brīvs džokers jāliek jaunā komplektā.',
+    jokersFreeLine: 'Liec tos, kur vien tie der.',
     unfinished: (n) => (n === 1 ? 'Nepabeigts komplekts' : count(n, ['nepabeigts komplekts', 'nepabeigti komplekti', 'nepabeigtu komplektu'])), // title
     finishOne: (note) => `${note}. Pabeidz vai atcel.`, // `note` is one of those above
     finishAll: 'Pabeidz tos vai visu atcel.',
@@ -256,8 +254,8 @@ export const lv = {
     drawingUndoes: 'Ja ņemsi kauliņu, galds atkal būs kā iepriekš.',
     passingUndoes: 'Ja izlaidīsi gājienu, galds atkal būs kā iepriekš.',
     lastPass: 'Ja arī tu izlaidīsi gājienu, spēle beigsies.',
-    firstOrDraw: 'Izliec 30 punktus no statīva vai ņem kauliņu.',
-    firstOrPass: 'Izliec 30 punktus no statīva vai izlaid gājienu.',
+    firstOrDraw: 'Izliec 30 punktus bez džokera vai ņem kauliņu.',
+    firstOrPass: 'Izliec 30 punktus bez džokera vai izlaid gājienu.',
     playOrDraw: 'Izliec kauliņu vai paņem jaunu.',
     playOrPass: 'Kaudzīte tukša. Liec kauliņu vai izlaid gājienu.',
   },
@@ -268,7 +266,7 @@ export const lv = {
     nextAfter: (friend) => `Vēl ${friend ?? 'viens gājiens'}, tad tu`,
     inTurns: (n) => `Vēl ${count(n - 1, ['gājiens', 'gājieni', 'gājienu'])}, tad tu`, // after the present one, as in nextAfter
     armed: 'Iezīmētie komplekti tiks izlikti tavā kārtā.',
-    arrangeFirst: 'Kārto kauliņus komplektos. Vajag 30 punktus.',
+    arrangeFirst: 'Kārto komplektus. Vajag 30 punktus bez džokera.',
     points: (n) => `${points(n)}. Pirmajam gājienam vajag 30.`,
     ready: (n) => `Tavā kārtā varēsi izlikt ${count(n, ['komplektu', 'komplektus', 'komplektu'])}.`,
     arrange: 'Kamēr gaidi, sakārto kauliņus.',
@@ -304,7 +302,7 @@ export const lv = {
     starts: (who, num) => (who === null
       ? `Tu paņēmi lielāko kauliņu, ${num}, un sāc`
       : `${who} paņēma lielāko kauliņu, ${num}, un sāk`),
-    firstMove: (name, jokers = 0) => `${name} izdarīja pirmo gājienu${jokers === 0 ? '' : ` ar ${jokers === 1 ? 'džokeru' : `${jokers} džokeriem`}`}`,
+    firstMove: (name) => `${name} izdarīja pirmo gājienu`,
     played: (name, n, jokers) => `${name} izlika ${tilesWith(n, jokers)}`,
     drew: (name, n) => `${name} paņēma ${oneOrMore(n)}`,
     youDrew: (tile) => `Tu paņēmi ${aTile(tile)}`,
@@ -323,6 +321,7 @@ export const lv = {
   refused: {
     NOT_YOUR_TURN: 'Pagaidi savu kārtu. Tikmēr vari sakārtot kauliņus.',
     FIRST_MOVE: 'Pirmajā gājienā liec tikai savus kauliņus. Veido jaunus komplektus.',
+    FIRST_MOVE_JOKER: 'Pirmajā gājienā džokeru likt nevar. To varēsi likt nākamajā gājienā.',
     TABLE_TILE: 'Kauliņi, kas jau ir uz galda, tur arī paliek.',
   },
 
@@ -336,10 +335,11 @@ export const lv = {
     seatFreed: 'Tava vieta ir atbrīvota. Sēdies pie galda vēlreiz, un dabūsi jaunu.',
     seatFreedAway: 'Kamēr tevis nebija, tava vieta tika atbrīvota. Sēdies pie galda vēlreiz, un dabūsi jaunu.',
     NEED_PLAYERS: 'Lai dalītu, pie galda vajag vismaz divus spēlētājus.',
+    HOST_ONLY: 'To var darīt tikai spēles rīkotājs.',
     BAD_SET: 'Viens komplekts uz galda nav pabeigts.',
     FIRST_MOVE_TOO_LOW: 'Pirmajam gājienam vajag vismaz 30 punktus.',
     FIRST_MOVE_TOUCHED_TABLE: 'Pirmajā gājienā liec tikai savus kauliņus.',
-    JOKER_NEEDS_NEW_SET: 'Džokers no galda jāliek jaunā komplektā.',
+    FIRST_MOVE_JOKER: 'Pirmajā gājienā džokeru likt nevar.',
     NO_TILES_PLAYED: 'Izliec vismaz vienu kauliņu vai paņem jaunu.',
     NO_LINE: 'Ar galdu tagad nav savienojuma. Pārbaudi internetu un mēģini vēlreiz.',
     other: 'Tas neizdevās. Mēģini vēlreiz.',
@@ -548,7 +548,7 @@ export const lv = {
       },
       first: {
         title: 'Pirmajā gājienā vismaz 30',
-        line: '30 punkti, un visi no tava statīva.',
+        line: 'Tikai no tava statīva un bez džokeriem.',
         says: 'Sarkans 10, zils 10 un melns 10 aiziet no tava statīva uz galda: 10 plus 10 plus 10 ir 30.',
       },
       table: {
@@ -592,7 +592,7 @@ export const lv = {
     dealTiles: 'Ja spēlē divi, trīs vai četri, kauliņu ir 106, un 2 no tiem ir džokeri. Ja spēlē pieci vai seši, kauliņu ir 160, un 4 no tiem ir džokeri.',
 
     first: 'Pirmais gājiens',
-    firstLine: 'Kad pirmo reizi liec kauliņus uz galda, liec jaunus komplektus, kas kopā dod vismaz 30 punktus. Visiem kauliņiem jābūt no tava statīva. Kauliņš dod tik punktu, cik uz tā rakstīts. Džokers dod tik, cik kauliņš, kura vietā tas ir. Pārējos kauliņus uz galda vēl aiztikt nedrīkst.',
+    firstLine: 'Kad pirmo reizi liec kauliņus uz galda, liec jaunus komplektus, kas kopā dod vismaz 30 punktus. Visiem kauliņiem jābūt no tava statīva, un džokerus vēl likt nevar. Kauliņš dod tik punktu, cik uz tā rakstīts. Pārējos kauliņus uz galda vēl aiztikt nedrīkst.',
 
     turn: 'Katrs gājiens',
     turnPlay: 'Izliec vismaz vienu kauliņu vai paņem vienu no kaudzītes. Ņemt drīkst arī tad, ja varētu kaut ko izlikt.',
@@ -604,16 +604,16 @@ export const lv = {
     tableWhole: 'Kad beidz gājienu, visiem komplektiem jābūt pabeigtiem, un neviens kauliņš nedrīkst palikt pāri. Kauliņus, kas jau bija uz galda, uz sava statīva likt nedrīkst.',
 
     jokers: 'Džokeri',
-    jokerIs: 'Džokers aizstāj vienu noteiktu kauliņu, un tas nemainās, kamēr džokers tur paliek. Šis aizstāj oranžo 10:',
+    jokerIs: 'Džokers var būt jebkurš kauliņš. Šis aizstāj oranžo 10:',
     jokerExample: 'Oranžs 9, džokers, oranžs 11',
-    jokerFree: 'Pēc pirmā gājiena vari džokeru atbrīvot. Noliec tā vietā īsto kauliņu vai pārliec kauliņus tā, lai komplekts derētu arī bez džokera. Trīs kauliņu grupā der jebkura no abām trūkstošajām krāsām.',
-    jokerNew: 'Brīvs džokers atkal var būt jebkurš kauliņš. Tas jāizliek tajā pašā gājienā un jaunā komplektā. Komplektam, kas jau bija uz galda, to pielikt nedrīkst. Un, kā vienmēr, jāizliek arī vismaz viens kauliņš no statīva.',
+    jokerFree: 'Pēc pirmā gājiena džokeru vari likt jebkurā komplektā: gan jaunā, gan tādā, kas jau ir uz galda. Arī džokeru no galda vari paņemt un izmantot citur, un tur tas atkal var būt jebkurš kauliņš.',
+    jokerLeaves: 'Komplektam, no kura paņem džokeru, jāder arī bez tā, piemēram, ja džokera vietā noliec īsto kauliņu. Džokeru no galda uz sava statīva likt nedrīkst. Un, kā vienmēr, jāizliek arī vismaz viens kauliņš no statīva.',
 
     clock: 'Laiks',
     clockLasts: 'Gājiens ilgst vienu minūti, ja vien pie galda nav izvēlēts cits laiks. Kad laiks beidzas:',
     clockNothing: 'Ja neko neizliki, tu saņem vienu kauliņu.',
     clockComplete: 'Ja uz galda viss ir pareizi, gājiens skaitās.',
-    clockUnfinished: 'Ja gājiens vēl nav pabeigts vai nav atļauts, galds atkal ir kā iepriekš, un tu saņem 3 kauliņus. Tā ir, piemēram, ja kāds komplekts nav pabeigts, pirmajā gājienā ir mazāk par 30 punktiem vai brīvam džokeram nav jauna komplekta.',
+    clockUnfinished: 'Ja gājiens vēl nav pabeigts vai nav atļauts, galds atkal ir kā iepriekš, un tu saņem 3 kauliņus. Tā ir, piemēram, ja kāds komplekts nav pabeigts vai pirmajā gājienā ir mazāk par 30 punktiem.',
     clockBots: 'Ja aizver lapu, spēle tevi pagaida.',
     clockAway: 'Ja aizver lapu vai pazūd savienojums, tavi gājieni ilgst ne vairāk kā 20 sekundes, arī tad, ja laiks nav ierobežots.',
     clockAwayHost: 'Ja tas notiek spēles rīkotājam, spēle gaida.', // after clockAway

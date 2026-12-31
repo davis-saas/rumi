@@ -16,6 +16,10 @@ export const players = {
   get: (state, id) => state.players.find((p) => p.id === id),
   here: (state) => state.players.filter((p) => p.connected),
   bots: (state) => state.players.filter((p) => p.bot),
+  /** The host, or null on a server, which has none. */
+  host: (state) => state.players.find((p) => p.id === state.host) ?? null,
+  /** Whether I may start a game and change the settings. Without a host everyone may. */
+  iLead: (state) => state.host === null || state.host === state.you,
 };
 
 /** The name of a player, or null for the one who reads this: the texts then say "You". */
@@ -193,7 +197,7 @@ export function eventText(event, state) {
     case 'dealt': return t.news.starts(who, event.num);
     case 'played':
       if (mine) return null;
-      return event.first ? t.news.firstMove(who, jokersPlayed(event, state)) : t.news.played(who, n, jokersPlayed(event, state));
+      return event.first ? t.news.firstMove(who) : t.news.played(who, n, jokersPlayed(event, state));
     case 'drew':
       if (!mine) return t.news.drew(who, n);
       return state.drew.length === 1 ? t.news.youDrew(parseTile(state.drew[0])) : t.news.youDrewOne;
@@ -231,8 +235,7 @@ export function activityText(name, before, after) {
 export function myTurnWords(turn, poolCount, selected, lastPass = false) {
   const { title } = t.turn;
   const status = turnStatus(turn);
-  const open = status.unfinished.length;
-  const marked = open + (status.misplaced === null ? 0 : 1); // the red frames on the table
+  const open = status.unfinished.length; // the red frames on the table
   if (selected > 0) return { title, line: turn.sets.some((s) => mayJoin(turn, s.id)) ? t.turn.tapSet : t.turn.tapCloth };
 
   const { length: loose } = status.freeJokers;
@@ -243,9 +246,8 @@ export function myTurnWords(turn, poolCount, selected, lastPass = false) {
   }
   if (open > 0) {
     const [first] = turn.sets.filter((s) => s.id === status.unfinished[0]);
-    return { title: t.turn.unfinished(marked), line: marked === 1 ? t.turn.finishOne(unfinishedNote(first.tiles)) : t.turn.finishAll };
+    return { title: t.turn.unfinished(open), line: open === 1 ? t.turn.finishOne(unfinishedNote(first.tiles)) : t.turn.finishAll };
   }
-  if (status.misplaced) return { title: t.turn.jokerStays, line: t.turn.jokerStaysLine };
 
   if (status.played > 0 && !status.canEnd) return { title, line: t.turn.pointsSoFar(status.points) };
   if (status.played > 0) {

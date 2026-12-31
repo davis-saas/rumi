@@ -116,8 +116,11 @@ export function splitRun(ids, tileId) {
  * If nothing valid comes out, the tile simply sits where it was dropped and the set is unfinished.
  */
 export function placeTile(ids, tileId, index = ids.length) {
-  const raw = [...ids.slice(0, index), tileId, ...ids.slice(index)];
-  const tidy = normalizeSet(raw);
+  const withTileAt = (at) => [...ids.slice(0, at), tileId, ...ids.slice(at)];
+  const raw = withTileAt(index);
+  // Another place in the row comes before another order: then no joker has to move.
+  const places = [index, ...Array.from({ length: ids.length + 1 }, (_, i) => ids.length - i)];
+  const tidy = places.map(withTileAt).find((row) => analyzeSet(row)) ?? normalizeSet(raw);
   if (tidy) return [tidy];
   return splitRun(ids, tileId) ?? [raw];
 }
@@ -144,76 +147,12 @@ export function checkTiles({ before, after, rack }) {
 
 const isJoker = (id) => id[0] === 'J';
 
-/** Every way to take `n` items from a list. */
-function choose(items, n) {
-  if (n === 0) return [[]];
-  return items.flatMap((item, i) => choose(items.slice(i + 1), n - 1).map((rest) => [item, ...rest]));
-}
-
-/**
- * The tiles the jokers of a set may stand for, taken together: [["b5", "k5"], ["b5", "o5"], ...].
- * Together, because the jokers of a group are different colours: they can't both be the blue 5.
- */
-function jokerFaces(ids) {
-  const plain = ids.filter((id) => !isJoker(id)).map(parseTile);
-  const jokers = ids.length - plain.length;
-  if (jokers === 0) return [[]];
-  return readSet(ids).flatMap(({ kind, values }) => {
-    const { color, num } = plain[0];
-    if (kind === 'run') return [values.filter((_, i) => isJoker(ids[i])).map((value) => color + value)];
-    const missing = COLORS.filter((other) => !plain.some((t) => t.color === other));
-    return choose(missing.map((other) => other + num), jokers);
-  });
-}
-
-/** The same for a whole table: every reading lists all its jokers as { set, face }. */
-function readJokers(sets) {
-  return sets.reduce((readings, ids, set) => {
-    const here = jokerFaces(ids).map((faces) => faces.map((face) => ({ set, face })));
-    return readings.flatMap((reading) => here.map((jokers) => [...reading, ...jokers]));
-  }, [[]]);
-}
-
-/** The fewest of `jokers` that are none of the ones that `were` there. `same` says whether two may be one joker. */
-function strangersAmong(jokers, were, same) {
-  if (jokers.length === 0) return [];
-  const [joker, ...others] = jokers;
-  const matches = were.filter((one) => same(one, joker));
-  if (matches.length === 0) return [joker, ...strangersAmong(others, were, same)];
-  return matches.map((match) => strangersAmong(others, were.filter((one) => one !== match), same))
-    .reduce((a, b) => (b.length < a.length ? b : a));
-}
-
-/**
- * The joker rule. A joker on the table stands for one exact tile. It has been freed once it stands for anything
- * else, or has none of the tiles it lay with beside it. A freed joker has to go into a new set, not onto one that
- * was already there.
- * Returns the index in `after` of a set that breaks this, or -1. Both boards must hold only valid sets.
- * Jokers look alike, so it only matters whether the finished table can be explained, not which joker went where.
- */
-export function misplacedJoker({ before, after }) {
-  if (!before.flat().some(isJoker)) return -1;
-  // A set is old if one that was on the table is still in it, with or without the jokers it had.
-  const isOld = after.map((ids) => before.some((old) => old.length > 0 && old.every((id) => isJoker(id) || ids.includes(id))));
-  const neverFreed = (was, now) => was.face === now.face && before[was.set].some((id) => !isJoker(id) && after[now.set].includes(id));
-
-  let wrong = [];
-  for (const were of readJokers(before)) {
-    for (const now of readJokers(after)) {
-      // The jokers in old sets that did not stay as they were. Each must have come from the rack.
-      const strangers = strangersAmong(now.filter(({ set }) => isOld[set]), were, neverFreed);
-      if (strangers.length <= now.length - were.length) return -1;
-      if (wrong.length === 0 || strangers.length < wrong.length) wrong = strangers;
-    }
-  }
-  return wrong[0]?.set ?? -1;
-}
-
-/** Sets with the same key hold the same tiles and read the same, so no joker in them has changed. */
+/** Sets with the same key hold the same tiles and read the same: only their order may differ. */
 const setKey = (ids) => [ids.slice().sort(), ...readSet(ids).map((reading) => reading.values)].join(' ');
 
 /**
- * Decides whether a finished turn is legal.
+ * Decides whether a finished turn is legal. A first move is made of new sets from the rack alone, without jokers, worth 30
+ * points together. After it every tile on the table may go anywhere, jokers too, as long as only whole sets remain.
  * before / after: arrays of sets, empty ones ignored. rack: the player's tiles when the turn began. opened: has made a first move.
  * Returns { ok: true, played, points } or { ok: false, reason, played, points }.
  */
@@ -230,11 +169,11 @@ export function validateTurn({ before, after, rack, opened }) {
   if (!opened) {
     const untouched = new Set(sets.map(setKey));
     if (!before.every((s) => s.length === 0 || untouched.has(setKey(s)))) return fail('FIRST_MOVE_TOUCHED_TABLE');
+    if (played.some(isJoker)) return fail('FIRST_MOVE_JOKER');
     points = sets.filter((s) => s.every((id) => mine.has(id))).reduce((sum, s) => sum + (analyzeSet(s)?.points ?? 0), 0);
   }
   if (sets.some((s) => !analyzeSet(s))) return fail('BAD_SET', points);
   if (!opened && points < FIRST_MOVE_POINTS) return fail('FIRST_MOVE_TOO_LOW', points);
-  if (misplacedJoker({ before, after: sets }) >= 0) return fail('JOKER_NEEDS_NEW_SET', points);
   return { ok: true, played, points };
 }
 
@@ -267,14 +206,16 @@ export function scoreRound({ racks, order }) {
 
 /**
  * Finds sets that sit side by side on a rack, so the player can see what is ready to play: the split of the row that
- * is worth most, the longer sets first where that makes no difference. Returns [{ start, end, points }], `end` exclusive.
+ * is worth most, the longer sets first where that makes no difference. Without `jokers` only sets that have none count, as
+ * in a first move. Returns [{ start, end, points }], `end` exclusive.
  */
-export function readySets(rack) {
+export function readySets(rack, { jokers = true } = {}) {
   const best = Array.from({ length: rack.length + 1 }, () => ({ total: 0, sets: [] })); // best[i]: for the tiles from i on
   for (let start = rack.length - 3; start >= 0; start--) {
     best[start] = best[start + 1];
     for (let end = start + 3; end <= Math.min(rack.length, start + 13); end++) {
-      const set = analyzeSet(rack.slice(start, end));
+      const row = rack.slice(start, end);
+      const set = jokers || !row.some(isJoker) ? analyzeSet(row) : null;
       if (!set || set.points + best[end].total < best[start].total) continue;
       best[start] = { total: set.points + best[end].total, sets: [{ start, end, points: set.points }, ...best[end].sets] };
     }
