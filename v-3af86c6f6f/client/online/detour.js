@@ -14,17 +14,10 @@
 // others say. Who the host really is, a guest who comes back finds out as over a direct connection: see proof.js.
 
 import { MessageBucket } from '../../table/limits.js';
-import { RelaySocket } from './relay.js';
+import { Line, encode, hash, hex, signNote } from './line.js';
 
-const KIND = 27_862; // relays pass these on and don't keep them
 const TELL = 3; // relays that get each message. When something is lost, all of them do.
 const TELL_MANY = 2; // the same for a page that has more than two others on this way
-const OPENS_WITHIN = 8000; // ms, as everything below
-const SILENT_FOR = 10_000; // a relay that says nothing to what it is given is not there any more
-const ASKS_AFTER = 30_000; // without a word from it: a line can be dead without anybody noticing
-const RESTS = 60_000; // one that ends the conversation
-const PAUSES = 10_000; // one that refuses a note, mostly because there were too many. Less than DEAD, should all of them do so
-const AGAIN = [1000, 2000, 4000, 8000, 15_000, 30_000]; // to a relay that hung up
 const CALLS = [2000, 2000, 3000, 5000, 8000]; // between the calls of a guest, then always the last
 const WAITING = 24; // guests who got an answer and have said nothing yet, at most
 const WAITS_FOR = 30_000;
@@ -41,10 +34,7 @@ const SURE_FOR = 5000; // after a sign of that turned out to be wrong
 const PACKET = 24 * 1024; // letters of text in one, at most, if it isn't a single message
 const AHEAD = 64; // messages kept that came before one that is still missing
 
-const encode = (text) => new TextEncoder().encode(text);
-const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 const random = (length) => crypto.getRandomValues(new Uint8Array(length));
-const hash = async (text) => new Uint8Array(await crypto.subtle.digest('SHA-256', encode(text)));
 
 function toText(bytes) {
   let text = '';
@@ -87,101 +77,6 @@ async function secretsOf({ privateKey }, theirs, channel) {
   const [fromHost, fromGuest] = await Promise.all(['host', 'guest'].map(async (role) => keyFrom(await crypto.subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: encode(`${channel} from ${role}`) }, base, 256))));
   return { fromHost, fromGuest };
-}
-
-/** What was sent before still goes out. A socket that still opens is left to do so first, or the browser complains. */
-function hangUp(socket) {
-  if (socket?.readyState === WebSocket.CONNECTING) socket.onopen = () => socket.close();
-  else socket?.close();
-}
-
-/**
- * A line to one relay, which comes back by itself until close(). `onNote(content, line)` gets what is written under `topics`,
- * and `onOpen(line)` tells that it has asked for them.
- */
-class Line {
-  #socket = null;
-  #timer = null;
-  #tries = 0;
-  #silentSince = 0;
-  #heardAt = 0;
-  #restsUntil = 0;
-  #closed = false;
-  sent = 0; // how much this relay was given
-
-  constructor({ url, topics, onNote, onOpen }) {
-    Object.assign(this, { url, topics, onNote, onOpen });
-    this.#connect();
-  }
-
-  get open() { return this.#socket?.readyState === WebSocket.OPEN; }
-  get free() { return this.open && Date.now() >= this.#restsUntil; }
-
-  send(text) {
-    this.sent++;
-    this.#socket.send(text);
-    this.#silentSince ||= Date.now();
-  }
-
-  check() {
-    const now = Date.now();
-    if (this.#silentSince && now - this.#silentSince > SILENT_FOR) this.#lost();
-    else if (this.open && !this.#silentSince && now - this.#heardAt > ASKS_AFTER) this.#ask();
-  }
-
-  /** Other topics from now on. */
-  read(topics) {
-    this.topics = topics;
-    if (this.open) this.#ask();
-  }
-
-  close() {
-    this.#closed = true;
-    clearTimeout(this.#timer);
-    hangUp(this.#socket);
-  }
-
-  #connect() {
-    const socket = new RelaySocket(this.url);
-    this.#socket = socket;
-    this.#silentSince = 0;
-    this.#timer = setTimeout(() => this.#lost(), OPENS_WITHIN);
-    socket.onopen = () => {
-      clearTimeout(this.#timer);
-      if (socket !== this.#socket) return;
-      this.#heardAt = Date.now();
-      this.#ask();
-      this.onOpen(this);
-    };
-    socket.onmessage = ({ data }) => { if (socket === this.#socket) this.#hear(data); };
-    socket.onclose = () => { if (socket === this.#socket) this.#lost(); };
-  }
-
-  #ask() {
-    this.send(JSON.stringify(['REQ', 'rumi', { kinds: [KIND], '#x': this.topics, since: Math.floor(Date.now() / 1000) }]));
-  }
-
-  #hear(data) {
-    this.#silentSince = 0;
-    this.#heardAt = Date.now();
-    let message;
-    try { message = JSON.parse(data); } catch { return; }
-    if (!Array.isArray(message)) return;
-    const [type, , what, why] = message;
-    if (type === 'EOSE') this.#tries = 0;
-    else if (type === 'EVENT' && typeof what?.content === 'string') this.onNote(what.content, this);
-    else if (type === 'OK' && what === false && !/^duplicate/.test(why)) this.#restsUntil = Date.now() + PAUSES;
-    else if (type === 'CLOSED') this.#lost(RESTS);
-  }
-
-  #lost(wait = AGAIN[Math.min(this.#tries++, AGAIN.length - 1)]) {
-    clearTimeout(this.#timer);
-    const old = this.#socket;
-    this.#socket = null;
-    this.#silentSince = 0; // or check() would put off the next try for ever
-    hangUp(old);
-    if (!this.#closed) this.#timer = setTimeout(() => this.#connect(), wait);
-  }
 }
 
 /** One conversation, from its beginning to its end. To peers.js it is a Link like that of a direct connection. */
@@ -494,12 +389,7 @@ export class Detour {
 
   /** What relays take, signed by nobody in particular. */
   async #note(topic, content) {
-    const note = {
-      kind: KIND, tags: [['x', topic]], created_at: Math.floor(Date.now() / 1000), content, pubkey: hex(this.signer.publicKey),
-    };
-    const id = await hash(JSON.stringify([0, note.pubkey, note.created_at, note.kind, note.tags, note.content]));
-    const sig = hex(await this.schnorr.signAsync(id, this.signer.secretKey));
-    return JSON.stringify(['EVENT', { ...note, id: hex(id), sig }]);
+    return signNote({ schnorr: this.schnorr, signer: this.signer, topic, content });
   }
 
   async #hear(content, line) {

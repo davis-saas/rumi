@@ -15,6 +15,7 @@ export const BLINK = 10_000; // away for less than this, somebody is dealt in al
 export const DEAL_WAIT = 60_000; // how long the automatic deal waits for a player who is away
 const EVENTS_KEPT = 8;
 const FREED_KEPT = 30; // tokens of seats that are gone. Who comes back to one is told so
+const BARRED_KEPT = 100;
 const UNSAVED = 1_000_000; // more states than can have been sent after the last one that was saved
 const SAVED_AS_IS = [
   'code', 'hostId', 'lastMember', 'phase', 'settings', 'match', 'roundNumber', 'turnNumber', 'result', 'events', 'lastEvent',
@@ -39,9 +40,10 @@ export class Room {
     this.members = new Map(); // id -> member, in join order
     this.lastMember = 0;
     this.freed = []; // tokens of people who lost their seat or gave it up, the latest last
+    this.barred = []; // the `visitor` of those whom the host sent away, the latest last
     this.hostId = null; // stays null on a server
     this.phase = 'lobby';
-    this.settings = { turnSeconds: 60, rounds: 1, cloth: 'green' };
+    this.settings = { turnSeconds: 60, rounds: 1, cloth: 'green', open: false }; // open: on the list of every start page, online
     this.match = { game: 0, games: 0, over: false, winnerIds: [] };
     this.round = null; // kept during roundOver, null in the lobby
     this.roundNumber = 0;
@@ -70,6 +72,7 @@ export class Room {
       occupiedAt: this.occupiedAt,
       members: [...this.members.values()],
       freed: this.freed,
+      barred: this.barred,
       round: this.round?.save() ?? null,
       turnClock: this.turnClock.save(),
       // Not autoDealAt: restored, nobody is here, and then there is none.
@@ -90,6 +93,8 @@ export class Room {
       heardAt: saved.heardAt + later,
       occupiedAt: saved.occupiedAt + later,
       freed: saved.freed ?? [],
+      barred: saved.barred ?? [],
+      settings: { ...saved.settings, open: saved.settings.open ?? false },
       round: saved.round && new Round(room.shuffle, saved.round),
     });
     for (const member of saved.members) {
@@ -105,11 +110,14 @@ export class Room {
   /**
    * Returns { member } or { error }. `bot`: the page plays this one itself. Only a table for one player has bots.
    * `id` is a secret that the page made up for this one time. If nobody tells it that it sits, it asks again with the same
-   * one, and that is no second friend.
+   * one, and that is no second friend. `visitor` is another one, always the same for one browser at this table: whoever the
+   * host sent away doesn't get in again with it. `listed`: they picked the table from the list of open ones, and have no code.
    */
-  join(rawName, { bot = false, id } = {}) {
+  join(rawName, { bot = false, id, visitor, listed = false } = {}) {
     const seated = id && [...this.members.values()].find((one) => one.joinId === id);
     if (seated) return this.resume(seated.token);
+    if (this.isBarred({ visitor })) return { error: refuse('REMOVED') };
+    if (listed && !this.settings.open) return { error: refuse('NOT_OPEN') }; // closed a moment ago, or somebody else put it there
     const name = cleanName(rawName);
     if (!name) return { error: refuse('BAD_NAME') };
     if (this.members.size >= MAX_PLAYERS && !this.#spareSeat()) return { error: refuse('ROOM_FULL') };
@@ -128,6 +136,7 @@ export class Room {
       ready: false,
       ...(bot && { bot }),
       ...(id && { joinId: id }),
+      ...(visitor && { visitor }),
     };
     if (!this.anyoneConnected) this.occupiedAt = this.clock.now();
     this.members.set(member.id, member);
@@ -180,14 +189,23 @@ export class Room {
     return null;
   }
 
-  /** Someone frees a friend's seat. The friend can still be connected: see #canFree(). */
+  /**
+   * Someone frees a friend's seat. The friend can still be connected: see #canFree(). Whoever is, and gives the host no
+   * other reason, was sent away, and can't come back. A phone that lost its line can.
+   */
   remove(memberId, id) {
     const member = this.members.get(id);
     if (!member) return null; // already gone, which is what was asked for
     if (!this.#canFree(memberId, member)) return refuse('NOT_NOW');
+    if (member.visitor && member.connected && this.phase !== 'playing') this.barred = [...this.barred, member.visitor].slice(-BARRED_KEPT);
     this.#dropMember(member, memberId);
     this.#changed();
     return null;
+  }
+
+  /** Whether the host sent this one away. */
+  isBarred({ visitor }) {
+    return visitor !== undefined && this.barred.includes(visitor);
   }
 
   get anyoneConnected() {
@@ -201,20 +219,23 @@ export class Room {
 
   // ---- Between rounds
 
-  changeSettings(memberId, { turnSeconds = this.settings.turnSeconds, rounds = this.settings.rounds, cloth = this.settings.cloth }) {
+  changeSettings(memberId, { turnSeconds = this.settings.turnSeconds, rounds = this.settings.rounds, cloth = this.settings.cloth, open = this.settings.open }) {
+    if (!this.#leads(memberId)) return refuse('HOST_ONLY');
+    if (open && !this.hosted) return refuse('NOT_NOW'); // a server has no list
     const changed = {
       ...(turnSeconds !== this.settings.turnSeconds && { turnSeconds }),
       ...(rounds !== this.settings.rounds && { rounds }),
     };
     const sameGame = Object.keys(changed).length === 0;
     if (this.phase === 'playing' && !sameGame) return refuse('NOT_NOW');
-    this.settings = { turnSeconds, rounds, cloth };
+    this.settings = { turnSeconds, rounds, cloth, open };
     if (this.phase === 'roundOver' && !sameGame) this.#log('settings', { playerId: memberId, ...changed }); // the lobby shows them
     this.#changed();
     return null;
   }
 
-  start() {
+  start(memberId = this.hostId) {
+    if (!this.#leads(memberId)) return refuse('HOST_ONLY');
     if (this.phase === 'playing') return refuse('NOT_NOW');
     if (this.#connected().length < MIN_PLAYERS) return refuse('NEED_PLAYERS');
     this.#deal();
@@ -383,6 +404,11 @@ export class Room {
     return !plays(member.id) || plays(memberId) || !this.#anyPlayerHere;
   }
 
+  /** Whether this member decides when a game begins and how it is played: the host, and on a server, which has none, everyone. */
+  #leads(memberId) {
+    return this.hostId === null || memberId === this.hostId;
+  }
+
   get #anyPlayerHere() {
     return this.round.order.some((id) => this.members.get(id).connected);
   }
@@ -428,11 +454,12 @@ export class Room {
     this.match = { ...this.match, over: true, winnerIds };
   }
 
-  /** Deals if everyone here is ready. Somebody who just played, is away and hadn't said so is waited for a while. */
+  /** Deals if everyone here is ready, and never without the host. Somebody who just played, is away and hadn't said so is waited for a while. */
   #dealIfEveryoneIsReady() {
     if (this.phase !== 'roundOver') return;
     const here = this.#connected();
-    if (here.length < MIN_PLAYERS || !here.every((member) => member.ready)) {
+    const host = this.members.get(this.hostId);
+    if (here.length < MIN_PLAYERS || !here.every((member) => member.ready) || (host && !host.ready)) {
       this.autoDealAt = null;
       return;
     }

@@ -107,6 +107,13 @@ export const lv = {
     backToTable: (code) => `Atpakaļ pie galda ${code}`,
     backToBots: 'Atpakaļ pie botiem', // when there is a table to go back to as well
     backToGame: 'Turpināt spēli',
+    openTables: 'Atvērtās spēles', // those that everyone may join
+    openTable: ({ n, playing }) => `${n} no 6, ${playing ? 'spēle jau notiek' : 'gaida spēlētājus'}`, // under the name of the host
+    joinOpen: 'Pievienoties',
+    moreTables: (n) => `Rādīt vēl ${n}`,
+    lookingForTables: 'Meklējam',
+    noTables: 'Pagaidām nav', // beside openTables, as are the two around it
+    noList: 'Sarakstu nevar ielādēt',
     runsHere: (phone) => `Jauns galds darbosies tavā ${phone ? 'telefonā' : 'datorā'}, tāpēc spēles laikā neaizver Rumi.`,
   },
 
@@ -115,6 +122,10 @@ export const lv = {
     title: 'Iestatījumi',
     soundOn: 'Skaņa ieslēgta',
     soundOff: 'Skaņa izslēgta',
+    openTo: 'Kas redz spēli',
+    openNote: 'Tā ir sākumlapas sarakstā', // under openTo, for everyone
+    everyone: 'Visi',
+    withCode: 'Tikai ar kodu',
     tablecloth: 'Galdauts',
     cloths: { green: 'Zaļš galdauts', beet: 'Biešu krāsas galdauts', blue: 'Zils galdauts', tan: 'Brūns galdauts' },
     bots: 'Boti',
@@ -175,6 +186,7 @@ export const lv = {
     deck: (n, jokers) => `${tiles(n)}, ${withJokers(jokers)}`,
     botsPlayFair: 'Boti spēlē pēc tiem pašiem noteikumiem un neredz tavus kauliņus.',
     deal: 'Dalīt kauliņus',
+    hostDeals: (name) => `Spēli rīko un sāks ${name}.`, // to the guests
     waiting: 'Gaidām, kad pie galda apsēdīsies draugs.',
     awayAlone: (names) => `${list(names)} ir prom. Lai dalītu, vajag vismaz divus spēlētājus.`,
     awayNoTiles: (names) => `${list(names)} ir prom un kauliņus nesaņems.`,
@@ -334,6 +346,9 @@ export const lv = {
     seatFreed: 'Tava vieta ir atbrīvota. Sēdies pie galda vēlreiz, un dabūsi jaunu.',
     seatFreedAway: 'Kamēr tevis nebija, tava vieta tika atbrīvota. Sēdies pie galda vēlreiz, un dabūsi jaunu.',
     NEED_PLAYERS: 'Lai dalītu, pie galda vajag vismaz divus spēlētājus.',
+    HOST_ONLY: 'To var darīt tikai spēles rīkotājs.',
+    REMOVED: 'Spēles rīkotājs atbrīvoja tavu vietu, un pie šī galda vairs nevar atgriezties.',
+    NOT_OPEN: 'Šī spēle vairs nav atvērta visiem.',
     BAD_SET: 'Viens komplekts uz galda nav pabeigts.',
     FIRST_MOVE_TOO_LOW: 'Pirmajam gājienam vajag vismaz 30 punktus.',
     FIRST_MOVE_TOUCHED_TABLE: 'Pirmajā gājienā liec tikai savus kauliņus.',
@@ -375,6 +390,7 @@ export const lv = {
     noAnswer: (code) => `Galds ${code} vēl neatbild`,
     fewSeconds: 'Tas var ilgt dažas sekundes.',
     checkCode: 'Pārbaudi kodu vai palūdz, lai draugs vēlreiz atver Rumi. Lapa turpina mēģināt.',
+    pickAnother: 'Iespējams, spēles rīkotāja vairs nav. Sākumā vari izvēlēties citu spēli. Lapa turpina mēģināt.',
     goesOnOnline: 'Tev nav interneta. Kad tas atkal būs, lapa turpinās meklēt.',
 
     leavingGame: 'Pametam spēli',
@@ -509,6 +525,7 @@ export const lv = {
     thenPlaying: 'Ja atbrīvosi vietu, šie kauliņi atgriezīsies kaudzītē, bet uzvaras un punkti pazudīs.',
     thenLobby: 'Ja to atbrīvosi, tur varēs apsēsties kāds cits.',
     thenBetween: 'Ja to atbrīvosi, tur varēs apsēsties kāds cits, bet uzvaras un punkti pazudīs.',
+    thenBarred: (name) => `Pēc tam ${name} pie šī galda vairs netiks.`, // for somebody who is here
     keep: 'Paturēt vietu',
     free: 'Atbrīvot vietu',
     onlyPlayers: 'Tagad vietu var atbrīvot tikai kāds, kas spēlē šo spēli.',

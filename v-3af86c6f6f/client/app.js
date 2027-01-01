@@ -1,6 +1,6 @@
 // Picks the screen for the situation.
 
-import { html, useEffect, useLayoutEffect, useState } from '../vendor/preact.js';
+import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact.js';
 import { requestLock, stayAwake, unlockSound } from './device.js';
 import { useTapsOn } from './guide.js';
 import { Home } from './home.js';
@@ -162,10 +162,14 @@ const Outdated = () => html`
     ${t.version.oldLine}
   <//>`;
 
+const JUST_CAME = 600; // ms. The second tap of two on "Join" lands on this page
+
 function Searching({ game }) {
+  const since = useRef(performance.now());
   const { title, line } = searchingWords(game.view);
+  const toStart = (event) => { if (event.detail === 0 || performance.now() - since.current > JUST_CAME) game.goHome(); };
   return html`
-    <${Notice} title=${title} actions=${html`<${Button} onClick=${game.goHome}>${t.common.toStart}<//>`}>
+    <${Notice} title=${title} actions=${html`<${Button} onClick=${toStart}>${t.common.toStart}<//>`}>
       <span role="status">${line}</span>
     <//>`;
 }

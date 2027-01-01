@@ -5,6 +5,7 @@ import { MAX_NAME } from '../shared/table.js';
 import { onPhone } from './device.js';
 import { t } from './language.js';
 import { memory } from './memory.js';
+import { OpenTables } from './open.js';
 import { Button, Cup, HowTo, Icon, Letters } from './parts.js';
 import { readCode } from './place.js';
 import { errorText } from './words.js';
@@ -67,7 +68,7 @@ function waysBack() {
 }
 
 export function Home({ game, openSheet }) {
-  const { entering, error, code: startCode, online } = game.view;
+  const { entering, error, code: startCode, invited, online } = game.view;
   const [name, setName] = useState(memory.name);
   const [code, setCode] = useState(startCode);
   const nameField = useRef(null);
@@ -83,6 +84,11 @@ export function Home({ game, openSheet }) {
   const nameProblem = nameless && !hasName ? t.home.nameFirst : error?.code === 'BAD_NAME' ? refused : null;
   const [short, setShort] = useState(false);
   const problem = nameProblem ? null : short && code.length % 4 > 0 ? t.home.codeShort : refused;
+
+  // Above the list, which would push it out of sight. Whoever came with an invite only wants to get to that table.
+  const showsList = online && !invited;
+  const atList = showsList && problem === refused;
+  const why = problem && html`<p class="problem" id="problem" role="alert">${problem}</p>`;
 
   function askName() {
     setNameless(true);
@@ -102,6 +108,11 @@ export function Home({ game, openSheet }) {
       setShort(code.length > 0);
       document.getElementById('code').focus();
     }
+  }
+  /** A table on the list. */
+  function joinOpen(table) {
+    if (hasName) game.join(table, name.trim(), true);
+    else askName();
   }
   /** A table of my own, for friends or for bots. */
   function open(start) {
@@ -133,10 +144,12 @@ export function Home({ game, openSheet }) {
             oncompositionend=${(e) => takeName(e.currentTarget)} />
           ${nameProblem && html`<p class="problem" id="problem" role="alert">${nameProblem}</p>`}
         </div>
+        ${atList && why}
+        ${showsList && html`<${OpenTables} busy=${Boolean(entering)} join=${joinOpen} />`}
         <div class="field">
           <label for="code">${t.home.code}</label>
           <${CodeField} value=${code} onChange=${setCode} describedBy=${problem ? 'problem' : undefined} invalid=${Boolean(problem)} />
-          ${problem && html`<p class="problem" id="problem" role="alert">${problem}</p>`}
+          ${!atList && why}
         </div>
         <div class="stack bottom">
           ${back.length > 0 && html`

@@ -15,7 +15,8 @@ const TURN = [];
 
 // Public places where the browsers of one table find each other. They see internet addresses and that somebody looks for a
 // table. Of the game they see nothing, or only locked messages if the browsers can't connect. Whoever runs one, or reads
-// along on a relay, can also find out the code, as there are only 160,000 of them, and sit down with it like a friend.
+// along on a relay, can also find out the code, as there are only 160,000 of them, and sit down with it like a friend. A table
+// that its host opened to everyone is announced there, with its code and the name of the host: see open-tables.js.
 // Everyone needs the same places: after a change, a new page finds one that was loaded before it only through those that
 // stayed. All of these worked every time on 28 December 2026 (three or four tries each). On 31 December all relays but
 // nostrmap, which takes 30 messages a minute, passed on 60 messages of up to 12 KB in 18 seconds without losing one.

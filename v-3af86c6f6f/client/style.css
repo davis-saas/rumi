@@ -246,6 +246,17 @@ kbd {
 .ways > * { height: 56px; line-height: 1.15; white-space: normal; text-wrap: balance; }
 .hint { font: 500 14px/1.35 var(--text); color: var(--quiet); }
 .lobby .hint { margin: -4px 0; }
+.open-head { display: flex; justify-content: space-between; gap: 12px; font: 600 14px/1.2 var(--text); color: var(--quiet); }
+.open-head h2 { font: inherit; }
+.open-tables ul { margin: -4px 0 0; padding: 0; list-style: none; }
+.open-tables .row { flex-wrap: nowrap; min-height: 56px; }
+.open-tables .cup { width: 34px; height: 34px; }
+.open-tables .setting { flex: 1; min-width: 0; }
+.open-tables .setting > * { overflow: hidden; text-overflow: ellipsis; padding: 2px 0; margin: -2px 0; }
+.open-tables .button { flex: none; height: 44px; padding: 0 14px; font-size: 15px; }
+@media (max-width: 350px) { .open-tables .setting small { white-space: normal; } }
+.home-form > .problem { margin: -8px 0 -4px; }
+.more-tables { align-self: center; height: 44px; margin: -6px 0; padding: 0 16px; border: 0; background: none; font: 700 15px/1 var(--text); text-decoration: underline; }
 .code-field { position: relative; }
 .code-field input {
   position: absolute;
@@ -947,8 +958,8 @@ button.points::after { content: ''; position: absolute; inset: -6px -14px 0; }
   .home .hero .wordmark { gap: 10px; }
   .home .hero .wordmark .tile { --tw: 104px; }
   .home h1 { font-size: 44px; line-height: 1.06; letter-spacing: -.025em; }
-  .home .side { justify-content: center; }
-  .home .bottom { margin-top: 12px; }
+  .home .side > :first-child { margin-top: auto; } /* in the middle, but never above the top: the list can be long */
+  .home .bottom { margin: 12px 0 auto; }
   .box { height: 112px; font-size: 56px; }
   .button { height: 54px; }
   .button.tall { height: 60px; font-size: 19px; }

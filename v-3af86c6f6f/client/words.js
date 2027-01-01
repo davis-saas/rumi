@@ -16,6 +16,10 @@ export const players = {
   get: (state, id) => state.players.find((p) => p.id === id),
   here: (state) => state.players.filter((p) => p.connected),
   bots: (state) => state.players.filter((p) => p.bot),
+  /** The host, or null on a server, which has none. */
+  host: (state) => state.players.find((p) => p.id === state.host) ?? null,
+  /** Whether I may start a game and change the settings. Without a host everyone may. */
+  iLead: (state) => state.host === null || state.host === state.you,
 };
 
 /** The name of a player, or null for the one who reads this: the texts then say "You". */
@@ -133,13 +137,13 @@ export function returningWords({ line, hostName, waitingForHost, hostLongGone, o
 }
 
 /** Online, while the table for a code is looked for. Its host may just be sending the invite, so that can take a while. */
-export function searchingWords({ code, searching, hostName, offline, outdated, unreachable }) {
+export function searchingWords({ code, searching, listed, hostName, offline, outdated, unreachable }) {
   const long = searching === 'long';
   const title = long ? t.way.noAnswer(code) : t.way.findingTable(code);
   if (offline) return { title, line: t.way.goesOnOnline };
   if (outdated === 'friend') return { title, line: t.line.friendOutdated(hostName) };
   if (unreachable) return { title, line: t.line.unreachableTrying };
-  return { title, line: long ? t.way.checkCode : t.way.fewSeconds };
+  return { title, line: !long ? t.way.fewSeconds : listed ? t.way.pickAnother : t.way.checkCode };
 }
 
 /** While my seat is given up. */

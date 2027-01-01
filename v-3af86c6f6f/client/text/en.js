@@ -86,6 +86,13 @@ export const en = {
     backToTable: (code) => `Go back to table ${code}`,
     backToBots: 'Go back to the bots', // when there is a table to go back to as well
     backToGame: 'Go back to your game',
+    openTables: 'Open games', // those that everyone may join
+    openTable: ({ n, playing }) => `${n} of 6, ${playing ? 'game under way' : 'waiting for players'}`, // under the name of the host
+    joinOpen: 'Join',
+    moreTables: (n) => `Show ${n} more`,
+    lookingForTables: 'Looking',
+    noTables: 'None right now', // beside openTables, as are the two around it
+    noList: 'Can’t load the list',
     runsHere: (phone) => `If you start a table, your ${phone ? 'phone' : 'computer'} runs it, so keep Rumi open while you play.`,
   },
 
@@ -94,6 +101,10 @@ export const en = {
     title: 'Settings',
     soundOn: 'Sound is on',
     soundOff: 'Sound is off',
+    openTo: 'Who sees the game',
+    openNote: 'It is on the start page', // under openTo, for everyone
+    everyone: 'Everyone',
+    withCode: 'Only with code',
     tablecloth: 'Tablecloth',
     cloths: { green: 'Green cloth', beet: 'Beet cloth', blue: 'Blue cloth', tan: 'Tan cloth' },
     bots: 'Bots',
@@ -154,6 +165,7 @@ export const en = {
     deck: (n, jokers) => `${n} tiles, with ${jokers} jokers`,
     botsPlayFair: 'They play by the same rules as you and can’t see your tiles.',
     deal: 'Deal the tiles',
+    hostDeals: (name) => `${name} hosts this table and starts the game.`, // to the guests
     waiting: 'Waiting for a friend to sit down.',
     awayAlone: (names) => `${areAway(names)}. You need two people to deal.`,
     awayNoTiles: (names) => `${areAway(names)} and won’t get tiles.`,
@@ -313,6 +325,9 @@ export const en = {
     seatFreed: 'Your seat was freed. Sit down again to get a new one.',
     seatFreedAway: 'Your seat was freed while you were away. Sit down again to get a new one.',
     NEED_PLAYERS: 'You need two people at the table to deal.',
+    HOST_ONLY: 'Only the host of this table can do that.',
+    REMOVED: 'The host freed your seat, and you can’t come back to that table.',
+    NOT_OPEN: 'That game isn’t open to everyone any more.',
     BAD_SET: 'One set on the table isn’t finished.',
     FIRST_MOVE_TOO_LOW: 'A first move needs 30 points.',
     FIRST_MOVE_TOUCHED_TABLE: 'Make your first move with your own tiles only.',
@@ -354,6 +369,7 @@ export const en = {
     noAnswer: (code) => `No answer from table ${code} yet`,
     fewSeconds: 'This can take a few seconds.',
     checkCode: 'Check the code, or ask your friend to open Rumi again. This page keeps trying.',
+    pickAnother: 'The host may be gone. You can choose another game at the start. This page keeps trying.',
     goesOnOnline: 'You are offline. This page goes on when you have a connection.',
 
     leavingGame: 'Leaving the game',
@@ -486,6 +502,7 @@ export const en = {
     thenPlaying: 'If you free the seat, their tiles go back in the pile, and their games won and points are gone.',
     thenLobby: 'If you free it, someone else can sit there.',
     thenBetween: 'If you free it, someone else can sit there, and their games won and points are gone.',
+    thenBarred: (name) => `After that ${name} can’t come back to this table.`, // for somebody who is here
     keep: 'Keep their seat',
     free: 'Free the seat',
     onlyPlayers: 'Only someone who plays in this game can free the seat now.',

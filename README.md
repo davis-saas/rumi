@@ -40,6 +40,7 @@ Spēle notiek tikai tavā ierīcē un, kad lapa ir atvērta, turpinās arī bez 
 - Lai atrastu cita citu, ierīces izmanto publiskas satikšanās vietas internetā. Tās redz tavu interneta adresi un to, ka kāds meklē galdu, bet
   ne tavu vārdu un ne spēli. Kas tādu vietu uztur vai tur lasa līdzi, varētu uzzināt četrus burtus, redzēt šīs adreses un apsēsties pie galda
   tāpat kā jebkurš, kam ir kods.
+- Ja savu spēli atver visiem, tās kods un tavs vārds šajās vietās ir redzami ikvienam. Sākumlapa tur meklē atvērtās spēles, tiklīdz tā ir atvērta.
 - Savienoto draugu ierīces zina cita citas interneta adresi, tāpat kā videozvanā.
 - Lapa nāk no GitHub, bet burtu fonti no Google, tāpēc abi redz, ka tavs pārlūks tos prasīja.
 - Tavs vārds un galds, pie kura sēdi, paliek tavā pārlūkā.
@@ -88,6 +89,8 @@ without internet once the page is open. Close the page to take a break: the game
 - To find each other, the devices ask public meeting points on the internet. Those see your internet address and that somebody looks for a table, not
   your name and not the game. Whoever runs one, or reads along there, could work out the four letters, and then see those
   addresses and sit down like anybody who has the code.
+- If you open your game to everyone, its code and your name are there for anybody to read. The start page looks there for open games as soon as it
+  is loaded.
 - The devices of connected friends know each other's internet address, as in a video call.
 - The page comes from GitHub and its fonts come from Google, so both see that your browser asked for them.
 - Your name and the table you sit at stay in your own browser.

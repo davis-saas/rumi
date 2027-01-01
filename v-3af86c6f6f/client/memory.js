@@ -37,6 +37,8 @@ function codesOf(name) {
 }
 
 const isText = (value) => typeof value === 'string';
+const VISITOR = /^[\w-]{20,64}$/;
+const MOST_VISITS = 30;
 let guideSeen = false; // since this page was loaded, for a browser that keeps nothing
 
 export const memory = {
@@ -84,6 +86,17 @@ export const memory = {
     if (token && seat && seat.token !== token) return;
     write('seats', rest);
     remove(`rack.${code}`);
+  },
+
+  /**
+   * What this browser is called at a friend's table, where nobody else hears it: the host can send somebody away for good.
+   * It has another name at every table, so two hosts can't find out that it is the same. `make()` makes one up.
+   */
+  visitorAt(code, make) {
+    const visits = Object.entries(read('visits', {})).filter(([, visitor]) => isText(visitor) && VISITOR.test(visitor));
+    const known = visits.find(([table]) => table === code)?.[1] ?? make();
+    write('visits', Object.fromEntries([...visits.filter(([table]) => table !== code), [code, known]].slice(-MOST_VISITS)));
+    return known;
   },
 
   /** The code of the game against bots that this tab is in, or null. Its address doesn't say so, and a reload has to find it. */

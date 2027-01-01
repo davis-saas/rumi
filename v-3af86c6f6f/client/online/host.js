@@ -10,8 +10,11 @@ import { TableClock } from '../../table/clock.js';
 import { Desk } from '../../table/desk.js';
 import { readMessage } from '../../table/messages.js';
 import { Rooms, keptFor } from '../../table/rooms.js';
+import { onPhone } from '../device.js';
 import { memory } from '../memory.js';
 import { Bots } from './bots.js';
+import { PROTOCOL, RELAYS } from './config.js';
+import { OpenTable } from './open-tables.js';
 import { HostSocket, openTable } from './socket.js';
 
 const BOTS = 2; // at a new table, until the player chooses
@@ -66,6 +69,7 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
   let opened = false; // the host sits, so the others can come
   let peers = null;
   let ended = null; // the table, once it is closed for good
+  let listed = null; // while it is on the list of open tables
 
   const clock = new TableClock({ onGap: () => rooms.announce() });
   const rooms = new Rooms({
@@ -77,12 +81,14 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
       desk.broadcast(room);
       if (!opened) open();
       bots?.follow(room);
+      list();
     },
     onBroken: (broken, error) => desk.closeBroken(broken, error),
     onClosed(closed) {
       room = null;
       ended = closed;
       bots?.close();
+      list();
       memory.forgetTable(closed.code);
     },
   });
@@ -100,6 +106,19 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
     }
   }
 
+  /** Puts the table on the list of open ones, or takes it off. `here`: this page can take in who comes. */
+  function list(here = !(document.hidden && onPhone())) { // a phone soon stops a page that nobody looks at
+    if (!here || !opened || bots || !room?.settings.open) {
+      listed?.close();
+      listed = null;
+      return;
+    }
+    const { code: letters, members, hostId, phase } = room;
+    const { name, cup } = members.get(hostId);
+    listed ??= new OpenTable({ relays: RELAYS, protocol: PROTOCOL });
+    listed.show({ code: letters, name, cup, players: members.size, playing: phase === 'playing' });
+  }
+
   function save() {
     if (room) memory.saveTable(room.code, room.save(), Date.now() + (bots ? BOTS_KEPT : keptFor(room)));
   }
@@ -108,6 +127,7 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
     if (signal.aborted) return;
     stop.abort();
     room = null; // from here on another tab may be the one who saves it
+    list();
     bots?.close();
     desk.close();
     rooms.closeAll();
@@ -124,8 +144,9 @@ export async function hostTable({ code = null, takeOver = false, level = null, o
   }
 
   // The time left in the turn is only right at the moment of saving, and a page that goes away may not come back.
-  addEventListener('pagehide', save, { signal });
-  document.addEventListener('visibilitychange', save, { signal });
+  addEventListener('pagehide', () => { save(); list(false); }, { signal });
+  addEventListener('pageshow', () => list(), { signal }); // it can come back as it was
+  document.addEventListener('visibilitychange', () => { save(); list(); }, { signal });
 
   return {
     get code() { return room?.code ?? code; },

@@ -5,6 +5,7 @@ import { CLOTHS, ROUNDS, TURN_SECONDS } from '../shared/table.js';
 const SET_ID = /^[A-Za-z0-9_-]{1,16}$/;
 const JOIN_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const isText = (value) => typeof value === 'string';
+const isSecret = (value) => value === undefined || (isText(value) && JOIN_ID.test(value));
 
 /** Returns a clean copy of a table, without empty sets, or null if it is malformed. */
 export function readBoard(board) {
@@ -27,12 +28,13 @@ function readTurnWithBoard({ turn, board }) {
   return Number.isInteger(turn) && sets ? { turn, board: sets } : null;
 }
 
-function readSettings({ turnSeconds, rounds, cloth }) {
-  if (turnSeconds === undefined && rounds === undefined && cloth === undefined) return null;
+function readSettings({ turnSeconds, rounds, cloth, open }) {
+  if ([turnSeconds, rounds, cloth, open].every((value) => value === undefined)) return null;
   if (turnSeconds !== undefined && !TURN_SECONDS.includes(turnSeconds)) return null;
   if (rounds !== undefined && !ROUNDS.includes(rounds)) return null;
   if (cloth !== undefined && !CLOTHS.includes(cloth)) return null;
-  return { turnSeconds, rounds, cloth };
+  if (open !== undefined && typeof open !== 'boolean') return null;
+  return { turnSeconds, rounds, cloth, open };
 }
 
 const nothing = () => ({});
@@ -40,7 +42,8 @@ const nothing = () => ({});
 // A Map, so that types such as "constructor" find nothing.
 const READERS = new Map(Object.entries({
   create: ({ name }) => (isText(name) ? { name } : null),
-  join: ({ code, name, id }) => (isText(code) && isText(name) && (id === undefined || (isText(id) && JOIN_ID.test(id))) ? { code, name, id } : null),
+  join: ({ code, name, id, visitor, listed = false }) => (isText(code) && isText(name) && [id, visitor].every(isSecret) && typeof listed === 'boolean'
+    ? { code, name, id, visitor, listed } : null),
   resume: ({ code, token }) => (isText(code) && isText(token) ? { code, token } : null),
   settings: readSettings,
   start: nothing,

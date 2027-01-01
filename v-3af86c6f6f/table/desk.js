@@ -6,7 +6,7 @@ const MAX_UNSENT = 1024 * 1024; // a phone that takes no data for this long is g
 // What a seated member may ask of their room. Each returns null or an error.
 const SEATED = {
   settings: (room, id, message) => room.changeSettings(id, message),
-  start: (room) => room.start(),
+  start: (room, id) => room.start(id),
   ready: (room, id, message) => room.ready(id, message.ready),
   draft: (room, id, message) => room.draft(id, message),
   end: (room, id, message) => room.end(id, message),
@@ -155,7 +155,7 @@ export class Desk {
       case 'create':
         return this.#takeSeat(connection, () => this.rooms.create(message.name, address));
       case 'join':
-        return this.#takeSeat(connection, () => this.rooms.join(message.code, message.name, address, message.id));
+        return this.#takeSeat(connection, () => this.rooms.join(message.code, message.name, address, message));
       case 'resume':
         return this.#takeSeat(connection, () => this.rooms.resume(message.code, message.token, address));
     }
@@ -168,10 +168,11 @@ export class Desk {
       else room.leave(member.id);
       return;
     }
-    const friend = message.t === 'remove' ? this.byMember.get(room.members.get(message.id)) : null;
+    const friend = message.t === 'remove' ? room.members.get(message.id) : null;
+    const theirs = this.byMember.get(friend);
     const error = SEATED[message.t](room, member.id, message);
     if (error) connection.sendError(error);
-    else if (friend) this.#putOut(friend, 'SEAT_GONE'); // freed while they were still connected
+    else if (theirs) this.#putOut(theirs, room.isBarred(friend) ? 'REMOVED' : 'SEAT_GONE'); // freed while they were still connected
   }
 
   /** `enter` finds the seat and returns { room, member } or { error }. */
